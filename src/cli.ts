@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "./config.js";
 import { startHttpServer } from "./mcp/http.js";
@@ -11,7 +11,9 @@ import { isPinterestInput, parsePinterestInputSync } from "./pinterest/url.js";
 import { isProjectDirectory, runSetupWizard } from "./setup/wizard.js";
 import { installPintasteSkill } from "./skill/install.js";
 import { ASSETS_EXTRACT_TASTE_DIR } from "./taste/canvas.js";
+import { exportTasteTokens, type ExportFormat } from "./taste/export.js";
 import { ensureFreshCollection, resolveDefaultSlug } from "./taste/live.js";
+import { refineTasteCanvas, type VisionProvider } from "./taste/refine.js";
 import {
   listAllSyncedCollections,
   loadCollectionData,
@@ -35,6 +37,8 @@ Commands:
   pintaste list [--dir <repo>] [--json]        List project-bound & globally synced collections
   pintaste inspect [slug-or-url] [options]     Inspect tokens, rules, palette (live-refreshes if stale)
   pintaste open [slug] [--dir <repo>]          Open taste/<slug>/index.html in the default browser
+  pintaste export [slug] --format <fmt>        Export drop-in css, tailwind (@theme), or W3C tokens JSON
+  pintaste refine [slug] [--provider <ai>]     Deep-refine canvas with Vision AI (or output agent prompt)
   pintaste watch [slug-or-url] [--interval 60] Watch Pinterest for newly added pins and auto-update
   pintaste measure <cmd> ...                   Run extract-taste measure.mjs (site|image|crop|pick|check)
   pintaste check [slug-or-path]                Validate an extract-taste canvas (measure.mjs check)
@@ -72,6 +76,8 @@ const VALUE_FLAGS = new Set([
   "tmp",
   "refresh",
   "interval",
+  "format",
+  "provider",
 ]);
 
 function parseFlags(argv: string[]): ParsedArgs {
@@ -366,6 +372,55 @@ async function main(): Promise<void> {
         process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
       const code = await spawnAsync(opener, [resolved.canvasPath]);
       process.exit(code);
+      return;
+    }
+
+    case "export": {
+      const rawFormat = stringFlag(flags, "format") ?? "css";
+      if (rawFormat !== "css" && rawFormat !== "tailwind" && rawFormat !== "tokens") {
+        throw new Error(`Invalid --format "${rawFormat}". Use css, tailwind, or tokens.`);
+      }
+      const res = await exportTasteTokens(positional[0], {
+        config,
+        projectDir,
+        format: rawFormat as ExportFormat,
+        refresh: parseRefreshFlag(flags),
+      });
+      const outPath = stringFlag(flags, "out");
+      if (outPath) {
+        const absOut = resolve(outPath);
+        mkdirSync(dirname(absOut), { recursive: true });
+        writeFileSync(absOut, res.content, "utf8");
+        console.log(`Exported ${res.format} tokens for "${res.slug}" -> ${absOut}`);
+      } else {
+        console.log(res.content);
+      }
+      return;
+    }
+
+    case "refine": {
+      const rawProv = stringFlag(flags, "provider") ?? "auto";
+      if (!["auto", "gemini", "anthropic", "openai"].includes(rawProv)) {
+        throw new Error(`Invalid --provider "${rawProv}". Use auto, gemini, anthropic, or openai.`);
+      }
+      const res = await refineTasteCanvas(positional[0], {
+        config,
+        projectDir,
+        provider: rawProv as VisionProvider,
+      });
+      if (asJson) {
+        console.log(JSON.stringify(res, null, 2));
+        return;
+      }
+      if (res.refined) {
+        console.log(
+          `Refined "${res.slug}" using ${res.providerUsed} (${res.piecesCount} pieces) -> ${res.canvasPath}`,
+        );
+      } else {
+        console.log(
+          `No GEMINI_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY configured.\nCopy this prompt into your coding agent (Antigravity, Claude Code, Cursor):\n\n${res.prompt}`,
+        );
+      }
       return;
     }
 

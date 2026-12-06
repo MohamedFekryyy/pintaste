@@ -7,7 +7,9 @@ import sharp from "sharp";
 import { loadConfig } from "../dist/config.js";
 import { isPinterestInput } from "../dist/pinterest/url.js";
 import { configureMcpClient } from "../dist/setup/mcp-clients.js";
+import { exportTasteTokens } from "../dist/taste/export.js";
 import { diffPins, ensureFreshCollection, resolveDefaultSlug } from "../dist/taste/live.js";
+import { refineTasteCanvas } from "../dist/taste/refine.js";
 import { computePinSignature } from "../dist/taste/sync.js";
 import { startCollectionWatcher } from "../dist/taste/watcher.js";
 
@@ -287,6 +289,50 @@ test("empty public board scaffolds cleanly and auto-populates when first pin is 
     assert.equal(populated.liveStatus.newPinsCount, 1);
     assert.equal(populated.digest.sampledCount, 1);
     assert.equal(existsSync(populated.paths.sheetPath), true);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("exportTasteTokens emits css, tailwind, and W3C tokens, and refineTasteCanvas falls back to agent prompt", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "pintaste-export-"));
+  const homeDir = join(tmp, "home");
+  const projectDir = join(tmp, "proj");
+  try {
+    const img1 = await solidPng(242, 238, 230);
+    const mockFetch = async (input) => {
+      const u = String(input);
+      if (u.endsWith(".rss")) {
+        return new Response(makeBoardRss([{ id: "401", title: "Minimal Plaster" }]), { status: 200 });
+      }
+      if (u.includes("/401.jpg")) return new Response(img1, { status: 200 });
+      return new Response("<html></html>", { status: 200 });
+    };
+
+    const config = loadConfig({ PINTASTE_HOME: homeDir });
+    await ensureFreshCollection("https://www.pinterest.com/studio/plaster-ui/", {
+      config,
+      projectDir,
+      bindProjectIfNew: true,
+      fetchImpl: mockFetch,
+    });
+
+    const cssOut = await exportTasteTokens("plaster-ui", { config, projectDir, format: "css" });
+    assert.ok(cssOut.content.includes(":root {"));
+    assert.ok(cssOut.content.includes("@import url("));
+
+    const twOut = await exportTasteTokens("plaster-ui", { config, projectDir, format: "tailwind" });
+    assert.ok(twOut.content.includes("@theme {"));
+    assert.ok(twOut.content.includes("--color-ground:"));
+
+    const jsonOut = await exportTasteTokens("plaster-ui", { config, projectDir, format: "tokens" });
+    const doc = JSON.parse(jsonOut.content);
+    assert.ok(doc.color.ground.$value);
+    assert.ok(doc.typography.scale.display.$value.fontSize);
+
+    const refineFallback = await refineTasteCanvas("plaster-ui", { config, projectDir });
+    assert.equal(refineFallback.refined, false);
+    assert.ok(refineFallback.prompt.includes("source.jpg"));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

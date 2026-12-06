@@ -20,8 +20,8 @@
 ## Starter vs. Refined Canvas Lifecycle
 
 `parseTasteCanvas()` (`src/taste/canvas.ts`) inspects `taste/<slug>/index.html` and classifies it as:
-- **`starter`**: Created automatically by `pintaste sync` or `pintaste link`. Contains `Status: starter`, measured `:root` variables, `Source` (`source.jpg`), and `Palette` (or a waiting placeholder if the board has 0 pins). On live re-syncs, starter canvases update automatically.
-- **`refined`**: Once a designer or agent removes `Status: starter` and builds out `Signature` or 4+ `<template>` pieces (`Fonts`, `Type scale`, `Signature`, interactive elements, `Application`), `pintaste` marks it `refined`.
+- **`starter`**: Created automatically by `pintaste sync` or `pintaste link`. Contains `Status: starter`, WCAG-contrasted `:root` tokens, Google Fonts pairing, measured `VisualSignals` (edge density, grid linearity, negative space, contrast spread, texture), and **8 live pieces** (`source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, `application`) — or a waiting placeholder if the board has 0 pins. On live re-syncs, starter canvases update automatically.
+- **`refined`**: Once a designer or agent removes `Status: starter` (manually or via `pintaste refine`) and customizes the `<template>` pieces, `pintaste` marks it `refined`.
   - **Refined canvas protection:** Adding pins on Pinterest updates `source.jpg` and `digest.json` **without overwriting your refined `index.html`** (unless `--force` is passed). Instead, `liveStatus.canvasDriftNote` alerts the agent that new pins arrived or the palette shifted.
 
 ---

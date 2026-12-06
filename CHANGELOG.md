@@ -5,11 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-06
 
-### Documentation
-- Expanded `README.md` and `ARCHITECTURE.md` with Mermaid architecture & sequence diagrams, full 21-file module map, on-disk schemas, and security boundaries.
-- Added dedicated guides under `docs/`: `CLI.md`, `MCP.md`, `TASTE_CANVAS.md`, `OAUTH_AND_HOSTING.md`, and `TROUBLESHOOTING.md`.
+### Added
+- **Deep Pixel Analysis & Taste Synthesizer (`src/taste/analyzer.ts`, `src/taste/synthesizer.ts`)**: measures Sobel edge density, orthogonal grid linearity, negative-space ratio, contrast spread, and texture energy (`VisualSignals`); computes WCAG-contrasted surface/ink tokens, tailored Google Fonts pairings, geometry/motion tokens, 6-step `typeScale`, and concrete `archetype` / `rules` / `avoid` guardrails (`SynthesizedDesignSystem`).
+- **Full 8-Piece Interactive Canvas (`src/taste/canvas.ts`)**: every synced board now immediately scaffolds `source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, and `application` `<template>` pieces with loaded Google Fonts and real interactive states (`:hover`, `:active`, `:focus-visible`, `prefers-reduced-motion`).
+- **Drop-In Token Exporter (`src/taste/export.ts`)**: added `pintaste export [slug] --format css|tailwind|tokens` and MCP tool `taste_export_tokens` (9 tools total).
+- **Optional Vision AI Deep-Refine (`src/taste/refine.ts`)**: added `pintaste refine [slug]` supporting `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, and `OPENAI_API_KEY` (with a zero-key multimodal agent prompt fallback).
 
 ## [0.2.1] - 2026-12-06
 

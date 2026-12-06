@@ -19,12 +19,13 @@ flowchart TD
 
   Collection -->|"0 pins"| EmptyDigest["Empty Waiting Digest (pinSignature: 'empty')"]
   Collection -->|"1..25 pins"| Sheet["Contact Sheet Stitcher (sharp 4xN -> source.jpg + .pins/)"]
-  Sheet --> Analyzer["Visual Analyzer (RGB -> OKLCH clustering -> digest.json)"]
+  Sheet --> Analyzer["Pixel &amp; Color Analyzer (OKLCH + Sobel edges/grid/texture -> digest.json)"]
+  Analyzer --> Synth["Taste Synthesizer (WCAG contrast, Google Fonts, geometry -> designSystem)"]
 
   EmptyDigest --> Scaffolder["Canvas Scaffolder &amp; Parser (src/taste/canvas.ts)"]
-  Analyzer --> Scaffolder
+  Synth --> Scaffolder
 
-  Scaffolder --> Disk["taste/&lt;slug&gt;/ (index.html, canvas.js, digest.json, source.jpg, .gitignore)"]
+  Scaffolder --> Disk["taste/&lt;slug&gt;/ (8-piece index.html, canvas.js, digest.json, source.jpg, .gitignore)"]
   Disk --> Store["Hierarchy Store (Project .pintaste.json &gt; Global ~/.pintaste/)"]
 
   Store --> CLI["Unified CLI (src/cli.ts)"]
@@ -116,8 +117,11 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/auth/tokens.ts` | `TokenCipher` (AES-256-GCM), `resolveAuthSecret`, S256 `verifyPkce`, and single-use `SpentCodes` tracker |
 | `src/auth/router.ts` | Express OAuth 2.1 endpoints (`/.well-known/*`, `/register`, `/authorize`, `/oauth/pinterest/callback`, `/token`, `/auth`, `/auth/callback`) |
 | `src/taste/contact-sheet.ts` | Concurrent pin image downloader + `sharp` 4×N numbered moodboard stitcher (`source.jpg`) + `.pins/` exporter |
-| `src/taste/analyzer.ts` | Pixel sampler via `sharp`, sRGB → OKLCH converter (`rgbToOklch`), perceptual clustering, role assignment (`ground`/`surface`/`ink`/`muted`/`accent`), polarity/warmth/aspect extraction |
-| `src/taste/canvas.ts` | Starter & empty `index.html` generator, `canvas.js` + `.gitignore` writer, and `parseTasteCanvas()` extractor (`:root`, header rules, `<template>` pieces, `starter`/`refined` status) |
+| `src/taste/analyzer.ts` | Pixel sampler via `sharp`, sRGB → OKLCH clustering, Sobel edge/grid/negative-space/texture signals (`VisualSignals`), polarity/warmth/aspect extraction |
+| `src/taste/synthesizer.ts` | WCAG-contrasted surface/ink solver, Google Fonts pairing, geometry/motion tokens, 6-step `typeScale`, concrete rules & archetype (`SynthesizedDesignSystem`) |
+| `src/taste/canvas.ts` | Full 8-piece (`source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, `application`) & empty `index.html` generator + `parseTasteCanvas()` |
+| `src/taste/export.ts` | Drop-in production token exporter (`css`, Tailwind v4 `@theme`, W3C `tokens` JSON) |
+| `src/taste/refine.ts` | Optional Vision AI deep-refinement (Gemini / Anthropic / OpenAI) with zero-key prompt fallback |
 | `src/taste/store.ts` | Global registry (`~/.pintaste/registry.json`), project binding (`.pintaste.json`), and priority path resolution |
 | `src/taste/sync.ts` | End-to-end `syncPinterestSource()` orchestrator, `computePinSignature()`, and `makeEmptyVisualDigest()` |
 | `src/taste/live.ts` | `ensureFreshCollection()`, `diffPins()`, `isDigestStale()`, and `resolveDefaultSlug()` |
@@ -125,7 +129,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/setup/mcp-clients.ts` | Client detection & safe JSON merge for Claude Desktop, Cursor, Windsurf, and Antigravity |
 | `src/setup/wizard.ts` | Interactive & `--yes` setup wizard (`runSetupWizard`) |
 | `src/skill/install.ts` | Portable `SKILL.md` + `extract-taste` runtime installer (`--project` / `--global` / `--agents-md`) |
-| `src/mcp/server.ts` | Thin Taste MCP server registering 8 tools, 3 `taste://` resources, and 2 prompts |
+| `src/mcp/server.ts` | Thin Taste MCP server registering 9 tools, 3 `taste://` resources, and 2 prompts |
 | `src/mcp/stdio.ts` | Executable `stdio` MCP transport + optional `PINTASTE_POLL_SECONDS` resource-update notifications |
 | `src/mcp/http.ts` | Stateless Streamable HTTP Express server (`/mcp`, `/health`, OAuth 2.1) |
 | `assets/extract-taste/` | Vendored MIT `canvas.js`, `index.template.html`, `measure.mjs`, and `UPSTREAM_SKILL.md` from `ibelick/skills` |

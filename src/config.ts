@@ -18,6 +18,9 @@ export interface PintasteConfig {
   pintasteHome: string;
   ttlSeconds: number;
   pollSeconds: number;
+  geminiApiKey?: string;
+  anthropicApiKey?: string;
+  openaiApiKey?: string;
 }
 
 function parseRetries(raw: string | undefined): number {
@@ -60,5 +63,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig
     pintasteHome: homeDir,
     ttlSeconds: parseNonNegativeInt(env.PINTASTE_TTL_SECONDS, 60),
     pollSeconds: parseNonNegativeInt(env.PINTASTE_POLL_SECONDS, 0),
+    geminiApiKey: env.GEMINI_API_KEY?.trim() || undefined,
+    anthropicApiKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
+    openaiApiKey: env.OPENAI_API_KEY?.trim() || undefined,
   };
 }

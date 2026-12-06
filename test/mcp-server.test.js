@@ -99,6 +99,7 @@ test("MCP stdio server lists 8 tools, resources, prompts, and returns base64 ima
       assert.deepEqual(toolNames, [
         "taste_bind_project",
         "taste_check_canvas",
+        "taste_export_tokens",
         "taste_get_collection",
         "taste_get_moodboard",
         "taste_get_profile",
@@ -139,6 +140,25 @@ test("MCP stdio server lists 8 tools, resources, prompts, and returns base64 ima
       assert.equal(moodCall.content[1].type, "image");
       assert.equal(moodCall.content[1].mimeType, "image/jpeg");
       assert.ok(moodCall.content[1].data.length > 100);
+
+      const exportCss = await client.callTool({
+        name: "taste_export_tokens",
+        arguments: { project_dir: projectDir, format: "css", refresh: "cache" },
+      });
+      assert.ok(exportCss.content[0].text.includes("--taste-ground:"));
+
+      const exportTw = await client.callTool({
+        name: "taste_export_tokens",
+        arguments: { project_dir: projectDir, format: "tailwind", refresh: "cache" },
+      });
+      assert.ok(exportTw.content[0].text.includes("@theme"));
+
+      const exportJson = await client.callTool({
+        name: "taste_export_tokens",
+        arguments: { project_dir: projectDir, format: "tokens", refresh: "cache" },
+      });
+      const parsedTokens = JSON.parse(exportJson.content[0].text);
+      assert.ok(parsedTokens.color.ground.$value);
     } finally {
       await client.close();
     }

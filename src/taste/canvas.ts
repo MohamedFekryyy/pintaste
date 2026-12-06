@@ -1,7 +1,15 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ParsedCanvasPiece, ParsedTasteCanvas, PaletteSwatch, VisualDigest } from "../types.js";
+import type {
+  ParsedCanvasPiece,
+  ParsedTasteCanvas,
+  PaletteSwatch,
+  SynthesizedDesignSystem,
+  VisualDigest,
+  VisualSignals,
+} from "../types.js";
+import { synthesizeDesignSystem } from "./synthesizer.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const ASSETS_EXTRACT_TASTE_DIR = resolve(__dirname, "../../assets/extract-taste");
@@ -19,26 +27,114 @@ function safeCommentText(value: string): string {
   return value.replace(/--/g, "—").replace(/\r?\n/g, " ").trim();
 }
 
-function pickToken(
-  palette: PaletteSwatch[],
-  role: PaletteSwatch["roleHint"],
-  fallback: string,
+function fallbackSignals(digest: VisualDigest): VisualSignals {
+  return (
+    digest.signals ?? {
+      contrastSpread: 0.45,
+      shadowRatio: 0.2,
+      highlightRatio: 0.25,
+      edgeDensity: 0.25,
+      negativeSpaceRatio: 0.55,
+      gridLinearity: 0.55,
+      textureEnergy: 0.2,
+      densityClass: "balanced",
+      geometryClass: "balanced",
+    }
+  );
+}
+
+function resolveSystem(digest: VisualDigest): {
+  signals: VisualSignals;
+  ds: SynthesizedDesignSystem;
+} {
+  const signals = fallbackSignals(digest);
+  const ds = digest.designSystem ?? synthesizeDesignSystem(digest, signals);
+  return { signals, ds };
+}
+
+function buildSignatureInnerHtml(
+  digest: VisualDigest,
+  signals: VisualSignals,
+  ds: SynthesizedDesignSystem,
 ): string {
-  return palette.find((s) => s.roleHint === role)?.hex ?? fallback;
+  const accent = ds.tokens["--taste-accent"] ?? "#3b82f6";
+  const surface = ds.tokens["--taste-surface"] ?? "#f4f4f5";
+  const ground = ds.tokens["--taste-ground"] ?? "#fafaf9";
+  const calmPct = Math.round(signals.negativeSpaceRatio * 100);
+  const gridPct = Math.round(signals.gridLinearity * 100);
+
+  if (signals.geometryClass === "architectural") {
+    return `
+  <div class="sig-arch">
+    <div class="mullion-frame">
+      <div class="mullion-cell light-wash">
+        <span class="mono-tag">01 · ${escapeHtml(ds.archetype)}</span>
+        <div class="sig-title">${escapeHtml(digest.name)}</div>
+        <p class="sig-sub">Orthogonal ${gridPct}% axis structure · ${calmPct}% negative space · ${digest.warmth} daylight balance</p>
+      </div>
+      <div class="mullion-cell accent-panel">
+        <div class="beam"></div>
+        <div class="beam-meta">
+          <span>L ${digest.avgLuminance}</span>
+          <span>C ${digest.avgChroma}</span>
+          <span>R ${ds.geometry.controlRadiusPx}px</span>
+        </div>
+      </div>
+      <div class="mullion-footer">
+        <span>${escapeHtml(ds.fonts.display.family)} · ${escapeHtml(ds.fonts.body.family)}</span>
+        <span class="dot" style="background:${escapeHtml(accent)}"></span>
+      </div>
+    </div>
+  </div>`;
+  }
+
+  if (signals.geometryClass === "organic") {
+    return `
+  <div class="sig-org" style="background:radial-gradient(circle at 80% 20%, ${escapeHtml(accent)}26, transparent 55%), ${escapeHtml(ground)}">
+    <div class="org-card" style="background:${escapeHtml(surface)}">
+      <span class="mono-tag">${escapeHtml(ds.archetype)}</span>
+      <div class="sig-title">${escapeHtml(digest.name)}</div>
+      <p class="sig-sub">Soft contour radii (${ds.geometry.panelRadiusPx}px), ${digest.warmth} tonal diffusion, and calm ${calmPct}% breathing room.</p>
+      <div class="org-pills">
+        <span class="pill" style="background:${escapeHtml(accent)};color:${escapeHtml(ds.tokens["--taste-accent-ink"] ?? "#fff")}">Accent Field</span>
+        <span class="pill-ghost">Texture ${Math.round(signals.textureEnergy * 100)}%</span>
+      </div>
+    </div>
+  </div>`;
+  }
+
+  return `
+  <div class="sig-edit">
+    <div class="edit-left">
+      <span class="mono-tag">${escapeHtml(ds.archetype)}</span>
+      <div class="sig-title">${escapeHtml(digest.name)}</div>
+      <p class="sig-sub">${escapeHtml(ds.feels)}</p>
+    </div>
+    <div class="edit-right" style="background:${escapeHtml(surface)}">
+      <div class="swatch-stack">
+        ${digest.palette
+          .slice(0, 4)
+          .map(
+            (s: PaletteSwatch) =>
+              `<div class="stack-row"><i style="background:${escapeHtml(s.hex)}"></i><span>${escapeHtml(s.roleHint)}</span><b>${s.share}%</b></div>`,
+          )
+          .join("")}
+      </div>
+    </div>
+  </div>`;
 }
 
 function buildStarterCanvasHtml(digest: VisualDigest, sheetWidth: number, sheetHeight: number): string {
   const isDark = digest.polarity === "dark";
-  const ground = pickToken(digest.palette, "ground", isDark ? "#121214" : "#fafaf9");
-  const surface = pickToken(digest.palette, "surface", isDark ? "#1c1c20" : "#f0efec");
-  const ink = pickToken(digest.palette, "ink", isDark ? "#ededed" : "#141413");
-  const inkSoft = pickToken(digest.palette, "muted", isDark ? "#a1a1aa" : "#6b6b68");
-  const accent = pickToken(digest.palette, "accent", "#3b82f6");
-  const line = isDark ? "rgba(255,255,255,.10)" : "rgba(0,0,0,.10)";
+  const { signals, ds } = resolveSystem(digest);
 
   const canvasVars = isDark
     ? "--canvas: #141414; --canvas-ink: #8a8a8a; --canvas-ink-strong: #ededed; --canvas-panel: rgba(28,28,28,.92); --canvas-line: rgba(255,255,255,.1);"
     : "--canvas: #e9e9ec; --canvas-ink: #6e6e73;";
+
+  const rootTokenDecls = Object.entries(ds.tokens)
+    .map(([k, v]) => `    ${k}: ${v};`)
+    .join("\n");
 
   const paletteBands = digest.palette
     .map(
@@ -54,12 +150,45 @@ function buildStarterCanvasHtml(digest: VisualDigest, sheetWidth: number, sheetH
     )
     .join("\n      ");
 
-  const paletteLine = digest.palette
-    .slice(0, 4)
-    .map((s) => `${s.hex} (${s.roleHint} ${s.share}%)`)
-    .join(", ");
+  const fontSpecimens = [
+    { key: "display", label: "Display", varName: "--taste-display", spec: ds.fonts.display },
+    { key: "body", label: "Body UI", varName: "--taste-sans", spec: ds.fonts.body },
+    { key: "mono", label: "Mono Spec", varName: "--taste-mono", spec: ds.fonts.mono },
+  ]
+    .map(
+      (f) => `
+    <div class="font-card">
+      <div class="font-meta"><span>${f.label}</span><span>${escapeHtml(f.spec.family)} · ${f.spec.weights.join("/")}</span></div>
+      <div class="font-aa" style="font-family:var(${f.varName});font-weight:${f.spec.weights[0]}">Aa Bb Cc 0123456789</div>
+      <div class="font-role">${escapeHtml(f.spec.role)}</div>
+    </div>`,
+    )
+    .join("");
 
-  const feelsLine = `${digest.polarity} polarity, ${digest.warmth} temperature, avg luminance ${digest.avgLuminance}, avg chroma ${digest.avgChroma} (starter — refine with extract-taste)`;
+  const typeScaleRows = ds.typeScale
+    .map((step) => {
+      const varName =
+        step.family === "display"
+          ? "--taste-display"
+          : step.family === "mono"
+            ? "--taste-mono"
+            : "--taste-sans";
+      return `
+    <div class="ts-row">
+      <div class="ts-label">${escapeHtml(step.role)} · ${step.weight} · ${step.sizePx}/${step.lineHeightPx} · ${escapeHtml(step.tracking)}</div>
+      <div style="font-family:var(${varName});font-weight:${step.weight};font-size:${step.sizePx}px;line-height:${step.lineHeightPx}px;letter-spacing:${escapeHtml(step.tracking)}">${escapeHtml(step.sample)}</div>
+    </div>`;
+    })
+    .join("");
+
+  const rulesBlock = ds.rules
+    .map((r, i) => (i === 0 ? `Rules:    - ${safeCommentText(r)}` : `          - ${safeCommentText(r)}`))
+    .join("\n");
+
+  const texturePct = Math.round(signals.textureEnergy * 100);
+  const contrastPct = Math.round(signals.contrastSpread * 100);
+  const calmPct = Math.round(signals.negativeSpaceRatio * 100);
+  const gridPct = Math.round(signals.gridLinearity * 100);
 
   return `<!doctype html>
 <html lang="en">
@@ -67,20 +196,13 @@ function buildStarterCanvasHtml(digest: VisualDigest, sheetWidth: number, sheetH
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Taste · ${escapeHtml(digest.name)}</title>
+<link rel="stylesheet" href="${escapeHtml(ds.googleFontsUrl)}">
 <style>
   /* The canvas around the pieces, never the pieces themselves. */
   :root { ${canvasVars} }
-  /* The taste's values, named by role. Starter values measured from ${digest.sampledCount} pins; refine via extract-taste. */
+  /* Synthesized taste values from ${digest.sampledCount} pins (${escapeHtml(ds.archetype)}). */
   :root {
-    --taste-ground: ${escapeHtml(ground)};
-    --taste-surface: ${escapeHtml(surface)};
-    --taste-ink: ${escapeHtml(ink)};
-    --taste-ink-soft: ${escapeHtml(inkSoft)};
-    --taste-line: ${line};
-    --taste-accent: ${escapeHtml(accent)};
-    --taste-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --taste-radius: 8px;
-    --taste-ease: cubic-bezier(.2,.8,.2,1);
+${rootTokenDecls}
   }
 </style>
 <script src="canvas.js"></script>
@@ -88,22 +210,20 @@ function buildStarterCanvasHtml(digest: VisualDigest, sheetWidth: number, sheetH
 <body>
 <!--
 TASTE · ${safeCommentText(digest.name)}
-Status:   starter (inspect source.jpg with extract-taste skill to refine typography, signature, elements, and application pieces)
+Status:   starter (auto-synthesized 8-piece canvas from ${digest.sampledCount} pins; customize or remove Status line to lock edits)
 Source:   ${safeCommentText(digest.sourceUrl)} · captured ${digest.fetchedAt.slice(0, 10)} (source.jpg is the reference: not committed, remove it before sharing)
-Feels:    ${safeCommentText(feelsLine)}
-Rules:    - Measured palette shares across ${digest.sampledCount} pins: ${safeCommentText(paletteLine)}
-          - Polarity ${digest.polarity} (luminance ${digest.avgLuminance}), ${digest.warmth} temperature (chroma ${digest.avgChroma})
-          - Aspect mix across sampled pins: ${digest.aspectProfile.portrait} portrait, ${digest.aspectProfile.square} square, ${digest.aspectProfile.landscape} landscape
-Swaps:    Pending visual typography inspection via extract-taste
-Avoid:    Unmeasured generic defaults; breaking ${digest.polarity} ground contrast
+Feels:    ${safeCommentText(ds.feels)}
+${rulesBlock}
+Swaps:    ${safeCommentText(ds.swaps)}
+Avoid:    ${safeCommentText(ds.avoid.join("; "))}
 -->
 
 <template id="source" data-name="Source · ${escapeHtml(digest.name)} (${digest.sampledCount} pins)" data-w="720">
   <style>
     :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 12px/1.4 var(--taste-sans); }
     figure { margin: 0; padding: 16px; }
-    img { display: block; width: 100%; height: auto; border-radius: 6px; outline: 1px solid var(--taste-line); }
-    figcaption { margin-top: 10px; color: var(--taste-ink-soft); }
+    img { display: block; width: 100%; height: auto; border-radius: var(--taste-radius); outline: 1px solid var(--taste-line); }
+    figcaption { margin-top: 10px; color: var(--taste-ink-soft); font-family: var(--taste-mono); font-size: 11px; }
   </style>
   <figure>
     <img src="source.jpg" width="${sheetWidth}" height="${sheetHeight}" alt="Stitched Pinterest moodboard for ${escapeHtml(digest.name)}">
@@ -111,19 +231,169 @@ Avoid:    Unmeasured generic defaults; breaking ${digest.polarity} ground contra
   </figure>
 </template>
 
-<template id="palette" data-name="Palette · measured from ${digest.sampledCount} pins" data-w="640">
+<template id="palette" data-name="Palette · measured OKLCH shares" data-w="640">
   <style>
     :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 13px/18px var(--taste-sans); }
     .wrap { padding: 28px; }
-    .strip { display: flex; height: 120px; border-radius: 10px; overflow: hidden; outline: 1px solid var(--taste-line); }
+    .strip { display: flex; height: 112px; border-radius: var(--taste-radius-panel); overflow: hidden; outline: 1px solid var(--taste-line); }
     .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px 16px; margin-top: 20px; }
-    .keys i { display: block; width: 14px; height: 14px; border-radius: 4px; margin-bottom: 8px; outline: 1px solid var(--taste-line); }
-    .role { color: var(--taste-ink-soft); font-size: 12px; }
+    .keys i { display: block; width: 14px; height: 14px; border-radius: 3px; margin-bottom: 8px; outline: 1px solid var(--taste-line); }
+    .role { color: var(--taste-ink-soft); font-size: 11px; font-family: var(--taste-mono); }
   </style>
   <div class="wrap">
     <div class="strip">${paletteBands}</div>
     <div class="keys">
       ${paletteKeys}
+    </div>
+  </div>
+</template>
+
+<template id="fonts" data-name="Fonts · ${escapeHtml(ds.fonts.display.family)} & ${escapeHtml(ds.fonts.body.family)}" data-w="580">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 13px/1.4 var(--taste-sans); }
+    .wrap { padding: 24px; display: grid; gap: 16px; }
+    .font-card { padding: 16px; background: var(--taste-surface); border: 1px solid var(--taste-line); border-radius: var(--taste-radius-panel); }
+    .font-meta { display: flex; justify-content: space-between; font-family: var(--taste-mono); font-size: 11px; color: var(--taste-ink-soft); margin-bottom: 8px; }
+    .font-aa { font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
+    .font-role { margin-top: 6px; font-size: 12px; color: var(--taste-ink-soft); }
+  </style>
+  <div class="wrap">${fontSpecimens}</div>
+</template>
+
+<template id="type-scale" data-name="Type scale · 6 measured roles" data-w="640">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 14px/1.4 var(--taste-sans); }
+    .wrap { padding: 28px; display: grid; gap: 18px; }
+    .ts-row { padding-bottom: 14px; border-bottom: 1px solid var(--taste-line); }
+    .ts-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .ts-label { font-family: var(--taste-mono); font-size: 11px; color: var(--taste-ink-soft); margin-bottom: 6px; }
+  </style>
+  <div class="wrap">${typeScaleRows}</div>
+</template>
+
+<template id="signature" data-name="Signature · ${escapeHtml(ds.archetype)}" data-w="720">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 14px/1.45 var(--taste-sans); }
+    .mono-tag { display: inline-block; font-family: var(--taste-mono); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--taste-ink-soft); }
+    .sig-title { font-family: var(--taste-display); font-size: 32px; line-height: 1.08; letter-spacing: -0.025em; margin: 10px 0 8px; }
+    .sig-sub { margin: 0; color: var(--taste-ink-soft); max-width: 44ch; font-size: 13px; }
+    .sig-arch { padding: 24px; }
+    .mullion-frame { border: 1px solid var(--taste-line-strong); border-radius: var(--taste-radius); display: grid; grid-template-columns: 1.4fr 1fr; overflow: hidden; background: var(--taste-surface); }
+    .mullion-cell { padding: 22px; }
+    .light-wash { border-right: 1px solid var(--taste-line-strong); background: linear-gradient(145deg, var(--taste-surface), var(--taste-ground)); }
+    .accent-panel { display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(180deg, transparent, rgba(0,0,0,0.03)); }
+    .beam { height: 74px; border-radius: var(--taste-radius); border: 1px solid var(--taste-line); background: linear-gradient(90deg, var(--taste-accent), transparent); opacity: 0.85; }
+    .beam-meta { display: flex; justify-content: space-between; font-family: var(--taste-mono); font-size: 11px; color: var(--taste-ink-soft); padding-top: 14px; }
+    .mullion-footer { grid-column: 1 / -1; border-top: 1px solid var(--taste-line-strong); padding: 10px 22px; display: flex; align-items: center; justify-content: space-between; font-family: var(--taste-mono); font-size: 11px; color: var(--taste-ink-soft); }
+    .dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
+    .sig-org { padding: 28px; }
+    .org-card { padding: 28px; border-radius: var(--taste-radius-panel); border: 1px solid var(--taste-line); }
+    .org-pills { display: flex; gap: 10px; margin-top: 18px; align-items: center; }
+    .pill { padding: 7px 14px; border-radius: var(--taste-radius); font-size: 12px; font-weight: 500; }
+    .pill-ghost { padding: 7px 14px; border-radius: var(--taste-radius); border: 1px solid var(--taste-line-strong); font-family: var(--taste-mono); font-size: 11px; color: var(--taste-ink-soft); }
+    .sig-edit { padding: 26px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; align-items: stretch; }
+    .edit-right { padding: 18px; border: 1px solid var(--taste-line); border-radius: var(--taste-radius-panel); }
+    .swatch-stack { display: grid; gap: 10px; }
+    .stack-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; font-family: var(--taste-mono); font-size: 11px; }
+    .stack-row i { width: 18px; height: 18px; border-radius: 3px; outline: 1px solid var(--taste-line); }
+  </style>
+  ${buildSignatureInnerHtml(digest, signals, ds)}
+</template>
+
+<template id="surfaces" data-name="Surfaces · geometry, contrast & texture" data-w="640">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 13px/1.4 var(--taste-sans); }
+    .grid { padding: 24px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .tile { padding: 16px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; border-radius: var(--taste-radius-panel); border: 1px solid var(--taste-line); }
+    .t-ground { background: var(--taste-ground); }
+    .t-surface { background: var(--taste-surface); }
+    .t-accent { background: var(--taste-accent); color: var(--taste-accent-ink); border-color: transparent; }
+    .t-hairline { background: repeating-linear-gradient(90deg, transparent, transparent 15px, var(--taste-line) 15px, var(--taste-line) 16px), var(--taste-surface); }
+    .t-title { font-weight: 600; font-size: 13px; }
+    .t-spec { font-family: var(--taste-mono); font-size: 11px; opacity: 0.78; }
+  </style>
+  <div class="grid">
+    <div class="tile t-ground"><span class="t-title">Ground</span><span class="t-spec">${escapeHtml(ds.tokens["--taste-ground"])}</span></div>
+    <div class="tile t-surface"><span class="t-title">Elevated Surface</span><span class="t-spec">R ${ds.geometry.panelRadiusPx}px · 1px line</span></div>
+    <div class="tile t-accent"><span class="t-title">Accent Action</span><span class="t-spec">${escapeHtml(ds.tokens["--taste-accent"])}</span></div>
+    <div class="tile t-hairline"><span class="t-title">Grid Rhythm</span><span class="t-spec">${gridPct}% linear · ${ds.geometry.spacingUnitPx}px</span></div>
+    <div class="tile t-surface"><span class="t-title">Negative Space</span><span class="t-spec">${calmPct}% calm · ${escapeHtml(signals.densityClass)}</span></div>
+    <div class="tile t-surface"><span class="t-title">Texture / Contrast</span><span class="t-spec">T ${texturePct}% · Spread ${contrastPct}%</span></div>
+  </div>
+</template>
+
+<template id="controls" data-name="Controls · interactive states & motion" data-w="600">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 13px/1.4 var(--taste-sans); }
+    .wrap { padding: 26px; display: grid; gap: 18px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button { font: 500 13px/1 var(--taste-sans); padding: 10px 16px; border-radius: var(--taste-radius); border: 1px solid transparent; cursor: pointer; transition: transform var(--taste-duration) var(--taste-ease), opacity var(--taste-duration) var(--taste-ease), border-color var(--taste-duration) var(--taste-ease); }
+    .btn-primary { background: var(--taste-accent); color: var(--taste-accent-ink); }
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-secondary { background: var(--taste-surface); color: var(--taste-ink); border-color: var(--taste-line-strong); }
+    .btn-secondary:hover { border-color: var(--taste-ink); }
+    .btn-ghost { background: transparent; color: var(--taste-ink); border-color: var(--taste-line); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--taste-accent); outline-offset: 2px; }
+    .field { flex: 1; min-width: 180px; padding: 9px 12px; border-radius: var(--taste-radius); border: 1px solid var(--taste-line-strong); background: var(--taste-surface); color: var(--taste-ink); font: 13px/1.3 var(--taste-sans); }
+    .tag { font-family: var(--taste-mono); font-size: 11px; padding: 5px 9px; border-radius: var(--taste-radius); background: var(--taste-surface); border: 1px solid var(--taste-line); color: var(--taste-ink-soft); }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } button:hover { transform: none; } }
+  </style>
+  <div class="wrap">
+    <div class="row">
+      <button type="button" class="btn-primary">Primary Action</button>
+      <button type="button" class="btn-secondary">Secondary</button>
+      <button type="button" class="btn-ghost">Outline</button>
+      <span class="tag">${ds.geometry.motionDurationMs}ms · R${ds.geometry.controlRadiusPx}</span>
+    </div>
+    <div class="row">
+      <input class="field" type="text" value="Measured input token" aria-label="Measured input token">
+      <span class="tag">${escapeHtml(signals.geometryClass)}</span>
+    </div>
+  </div>
+</template>
+
+<template id="application" data-name="Application · ${escapeHtml(ds.archetype)} UI card" data-w="580">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 14px/1.5 var(--taste-sans); }
+    .stage { padding: 26px; }
+    .card { background: var(--taste-surface); border: 1px solid var(--taste-line-strong); border-radius: var(--taste-radius-panel); padding: 22px; display: grid; gap: 16px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .kicker { font-family: var(--taste-mono); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--taste-ink-soft); }
+    .badge { font-family: var(--taste-mono); font-size: 11px; padding: 3px 8px; border-radius: var(--taste-radius); border: 1px solid var(--taste-line-strong); color: var(--taste-ink); }
+    h3 { margin: 0; font-family: var(--taste-display); font-size: 24px; line-height: 1.12; letter-spacing: -0.02em; font-weight: ${ds.fonts.display.weights[0]}; }
+    p { margin: 0; color: var(--taste-ink-soft); font-size: 13px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--taste-line); border-bottom: 1px solid var(--taste-line); }
+    .m { padding: 12px 10px; border-right: 1px solid var(--taste-line); }
+    .m:last-child { border-right: 0; }
+    .m b { display: block; font-family: var(--taste-display); font-size: 18px; font-weight: 600; }
+    .m span { font-family: var(--taste-mono); font-size: 11px; color: var(--taste-ink-soft); }
+    .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .cta { font: 500 13px/1 var(--taste-sans); padding: 10px 16px; border: 0; border-radius: var(--taste-radius); background: var(--taste-accent); color: var(--taste-accent-ink); cursor: pointer; transition: opacity var(--taste-duration) var(--taste-ease); }
+    .cta:hover { opacity: 0.9; }
+    .cta:focus-visible { outline: 2px solid var(--taste-accent); outline-offset: 2px; }
+    .foot-note { font-family: var(--taste-mono); font-size: 11px; color: var(--taste-ink-soft); }
+    @media (prefers-reduced-motion: reduce) { .cta { transition: none; } }
+  </style>
+  <div class="stage">
+    <div class="card">
+      <div class="top">
+        <span class="kicker">Applied System · ${escapeHtml(digest.polarity)}</span>
+        <span class="badge">${escapeHtml(signals.geometryClass)}</span>
+      </div>
+      <div>
+        <h3>Built from ${escapeHtml(digest.name)}</h3>
+        <p>Every surface, radius, font pairing, and contrast ratio lifts directly from the active taste tokens.</p>
+      </div>
+      <div class="metrics">
+        <div class="m"><b>${calmPct}%</b><span>negative space</span></div>
+        <div class="m"><b>${gridPct}%</b><span>grid alignment</span></div>
+        <div class="m"><b>${ds.geometry.controlRadiusPx}px</b><span>control radius</span></div>
+      </div>
+      <div class="foot">
+        <span class="foot-note">${escapeHtml(ds.fonts.display.family)} + ${escapeHtml(ds.fonts.body.family)}</span>
+        <button type="button" class="cta">Launch Preview</button>
+      </div>
     </div>
   </div>
 </template>
@@ -195,7 +465,6 @@ export function writeTasteCanvasDirectory(
 ): { canvasPath: string; createdStarter: boolean } {
   mkdirSync(tasteDir, { recursive: true });
 
-  // Refresh reference moodboard when present, plus digest, gitignore, and canvas runtime
   if (options.sheetBuffer) {
     writeFileSync(join(tasteDir, "source.jpg"), options.sheetBuffer);
   }
@@ -227,7 +496,6 @@ export function parseTasteCanvas(htmlPath: string): ParsedTasteCanvas | null {
   const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i);
   const title = titleMatch ? titleMatch[1].trim() : "Taste Canvas";
 
-  // Extract :root blocks excluding the outer --canvas helper block
   const rootVars: Record<string, string> = {};
   const styleBlocks = html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi);
   for (const styleMatch of styleBlocks) {
@@ -245,7 +513,6 @@ export function parseTasteCanvas(htmlPath: string): ParsedTasteCanvas | null {
     }
   }
 
-  // Parse the TASTE header comment
   let source: string | undefined;
   let feels: string | undefined;
   let swaps: string | undefined;

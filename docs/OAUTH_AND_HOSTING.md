@@ -72,3 +72,6 @@ Matches `src/config.ts` and `.env.example`:
 | `PUBLIC_BASE_URL` | Derived from request | Public HTTPS origin behind a reverse proxy for OAuth metadata |
 | `MCP_AUTH_SECRET` | Random per boot | Secret key for sealing OAuth 2.1 tokens across restarts |
 | `REQUIRE_AUTH` | `0` | Set `1` or `true` to require bearer auth on `POST /mcp` (disables anonymous public mode) |
+| `GEMINI_API_KEY` | — | Optional Gemini Vision key for `pintaste refine` |
+| `ANTHROPIC_API_KEY` | — | Optional Anthropic Claude Vision key for `pintaste refine` |
+| `OPENAI_API_KEY` | — | Optional OpenAI Vision key for `pintaste refine` |

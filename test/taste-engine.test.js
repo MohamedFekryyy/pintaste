@@ -103,6 +103,14 @@ test("contact sheet, visual analyzer, canvas scaffolder, and canvas parser round
     const totalShare = digest.palette.reduce((sum, s) => sum + s.share, 0);
     assert.equal(totalShare, 100);
     assert.equal(digest.topDomains[0].domain, "example.design");
+    assert.ok(digest.signals);
+    assert.ok(digest.signals.negativeSpaceRatio >= 0 && digest.signals.negativeSpaceRatio <= 1);
+    assert.ok(["minimal", "balanced", "dense"].includes(digest.signals.densityClass));
+    assert.ok(["architectural", "balanced", "organic"].includes(digest.signals.geometryClass));
+    assert.ok(digest.designSystem);
+    assert.ok(digest.designSystem.fonts.display.family);
+    assert.equal(digest.designSystem.typeScale.length, 6);
+    assert.ok(digest.designSystem.tokens["--taste-ground"]);
 
     const tasteDir = join(tmp, "dark-editorial");
     const { canvasPath, createdStarter } = writeTasteCanvasDirectory(tasteDir, digest, {
@@ -118,7 +126,11 @@ test("contact sheet, visual analyzer, canvas scaffolder, and canvas parser round
     assert.ok(parsedStarter);
     assert.equal(parsedStarter.status, "starter");
     assert.ok(parsedStarter.rootVars["--taste-ground"]);
-    assert.equal(parsedStarter.pieces.length, 2);
+    assert.equal(parsedStarter.pieces.length, 8);
+    assert.deepEqual(
+      parsedStarter.pieces.map((p) => p.id),
+      ["source", "palette", "fonts", "type-scale", "signature", "surfaces", "controls", "application"],
+    );
 
     // Simulate an agent refining index.html via extract-taste, then re-syncing without --force
     const refinedHtml = `<!doctype html><html><head><title>Taste · Dark Editorial</title>

@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { PintasteConfig } from "../config.js";
 import { PinterestApiError, PinterestV5Client, v5ErrorHint } from "../pinterest/v5-client.js";
 import { ASSETS_EXTRACT_TASTE_DIR } from "../taste/canvas.js";
+import { exportTasteTokens } from "../taste/export.js";
 import { ensureFreshCollection, resolveDefaultSlug } from "../taste/live.js";
 import {
   listAllSyncedCollections,
@@ -21,7 +22,7 @@ import { syncPinterestSource } from "../taste/sync.js";
 const execFileAsync = promisify(execFile);
 
 export const MCP_SERVER_NAME = "pintaste-mcp";
-export const MCP_SERVER_VERSION = "0.2.1";
+export const MCP_SERVER_VERSION = "0.3.0";
 
 const SERVER_INSTRUCTIONS = `Designer taste server for Pinterest profiles and collections, paired with extract-taste live-code canvases.
 
@@ -474,6 +475,38 @@ export function buildTasteMcpServer(
         } finally {
           rmSync(tmp, { recursive: true, force: true });
         }
+      }),
+  );
+
+  // 9. taste_export_tokens
+  server.registerTool(
+    "taste_export_tokens",
+    {
+      title: "Export drop-in design tokens",
+      description:
+        "Export a collection's synthesized & canvas tokens as drop-in CSS custom properties, Tailwind v4 @theme, or W3C Design Tokens JSON.",
+      inputSchema: {
+        slug: z
+          .string()
+          .optional()
+          .describe("Collection slug or Pinterest URL. Omit to resolve active project or profile."),
+        format: z
+          .enum(["css", "tailwind", "tokens"])
+          .describe("Output format: 'css' (:root + classes), 'tailwind' (v4 @theme), or 'tokens' (W3C JSON)."),
+        project_dir: z.string().optional(),
+        refresh: refreshSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ slug, format, project_dir, refresh }) =>
+      runSafe(async () => {
+        const res = await exportTasteTokens(slug, {
+          config,
+          projectDir: project_dir ?? defaultProjectDir,
+          format,
+          refresh: refresh ?? "auto",
+        });
+        return { content: [{ type: "text", text: res.content }] };
       }),
   );
 

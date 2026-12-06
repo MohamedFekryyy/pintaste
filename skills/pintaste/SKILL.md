@@ -32,6 +32,8 @@ Choose whichever interface your agent runtime supports (both share the exact sam
 | List synced & bound collections | `pintaste list` | `taste_list_collections` |
 | Read tokens, rules & live status | `pintaste inspect [slug]` | `taste_get_collection` |
 | View the stitched moodboard image | Open `taste/<slug>/source.jpg` | `taste_get_moodboard` |
+| Export drop-in CSS / Tailwind / W3C tokens | `pintaste export [slug] --format css\|tailwind\|tokens` | `taste_export_tokens` |
+| Deep-refine with Vision AI or prompt | `pintaste refine [slug]` | `extract-board-taste` prompt |
 | Get designer baseline profile | `pintaste list --json` | `taste_get_profile` |
 | Watch live as pins are added | `pintaste watch [slug]` | `PINTASTE_POLL_SECONDS` / `refresh: "auto"` |
 | Validate a refined canvas | `pintaste check [slug]` | `taste_check_canvas` |

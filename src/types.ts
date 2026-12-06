@@ -71,6 +71,58 @@ export interface LiveSyncStatus {
   error?: string;
 }
 
+export interface VisualSignals {
+  contrastSpread: number;
+  shadowRatio: number;
+  highlightRatio: number;
+  edgeDensity: number;
+  negativeSpaceRatio: number;
+  gridLinearity: number;
+  textureEnergy: number;
+  densityClass: "minimal" | "balanced" | "dense";
+  geometryClass: "architectural" | "balanced" | "organic";
+}
+
+export interface FontRoleSpec {
+  family: string;
+  weights: number[];
+  role: string;
+}
+
+export interface TypeScaleStep {
+  role: string;
+  family: "display" | "body" | "mono";
+  weight: number;
+  sizePx: number;
+  lineHeightPx: number;
+  tracking: string;
+  sample: string;
+}
+
+export interface SynthesizedDesignSystem {
+  archetype: string;
+  feels: string;
+  rules: string[];
+  avoid: string[];
+  swaps: string;
+  tokens: Record<string, string>;
+  googleFontsUrl: string;
+  fonts: {
+    display: FontRoleSpec;
+    body: FontRoleSpec;
+    mono: FontRoleSpec;
+  };
+  typeScale: TypeScaleStep[];
+  geometry: {
+    controlRadiusPx: number;
+    panelRadiusPx: number;
+    borderWidthPx: number;
+    spacingUnitPx: number;
+    motionDurationMs: number;
+    easing: string;
+  };
+}
+
 export interface VisualDigest {
   slug: string;
   name: string;
@@ -91,6 +143,8 @@ export interface VisualDigest {
     landscape: number;
   };
   palette: PaletteSwatch[];
+  signals?: VisualSignals;
+  designSystem?: SynthesizedDesignSystem;
   topDomains: Array<{ domain: string; count: number }>;
   pins: NormalizedPin[];
   childBoards?: PublicBoardSummary[];

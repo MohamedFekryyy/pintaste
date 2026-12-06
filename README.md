@@ -20,7 +20,8 @@ flowchart LR
 ## Why `pintaste`?
 
 - **Zero-auth public onboarding:** Paste any public Pinterest profile, board, or section URL — no Pinterest Business account, Developer App, or OAuth review required.
-- **Visual, not just JSON metadata:** Samples up to 25 pins into a numbered 4×N moodboard (`source.jpg`), saves high-res originals into `.pins/` for cropping/color-picking, measures perceptual OKLCH/hex palette shares, polarity (`light` / `dark` / `mixed`), warmth (`warm` / `cool` / `neutral`), and aspect profile, and scaffolds an interactive `extract-taste` canvas (`index.html` + `canvas.js`).
+- **Visual, not just palette:** Samples up to 25 pins into a numbered 4×N moodboard (`source.jpg`), saves high-res originals into `.pins/`, measures OKLCH palette shares, Sobel edge density, orthogonal grid linearity, negative space, contrast spread, and texture energy (`digest.json`), and synthesizes a **full 8-piece interactive `extract-taste` canvas** (`Source`, `Palette`, `Fonts`, `Type scale`, `Signature`, `Surfaces`, `Controls`, `Application`) on first sync.
+- **Drop-in production exports & Vision refine:** Export `css` (`:root`), `tailwind` v4 (`@theme`), or W3C `tokens` JSON via CLI or MCP, or run `pintaste refine` with Gemini/Anthropic/OpenAI vision (or zero-key prompt fallback).
 - **Live pin auto-sync:** MCP reads (`taste_get_moodboard`, `taste_get_collection`, `taste_get_profile`, `taste://` resources) and `pintaste inspect` automatically check Pinterest once past `PINTASTE_TTL_SECONDS` (default `60s`), detect newly added pins, re-stitch `source.jpg`, update `digest.json`, and **preserve your refined `index.html`** with a `canvasDriftNote`.
 - **Optional background watcher:** Run `pintaste watch` in a terminal or set `PINTASTE_POLL_SECONDS > 0` on `pintaste-mcp` to poll in the background and emit MCP `resources/updated` notifications.
 - **Profile vs. collection hierarchy:** Set a designer's **profile** (`@handle`) as global baseline taste (`~/.pintaste/`), and bind specific **collections** to individual project repos (`.pintaste.json` + `taste/<slug>/`).
@@ -103,6 +104,8 @@ pintaste check              # validates index.html with extract-taste measure.mj
 | `pintaste list` | List project-bound and globally synced collections |
 | `pintaste inspect [slug-or-url]` | Inspect `:root` tokens, rules, palette (`--refresh auto\|force\|cache`) |
 | `pintaste open [slug]` | Open `taste/<slug>/index.html` in the default browser |
+| `pintaste export [slug]` | Export drop-in `--format css\|tailwind\|tokens` from the taste system |
+| `pintaste refine [slug]` | Deep-refine canvas with Vision AI (`GEMINI`/`ANTHROPIC`/`OPENAI`) or output prompt |
 | `pintaste watch [slug-or-url]` | Poll Pinterest on `--interval` seconds and refresh live |
 | `pintaste measure <cmd> ...` | Run bundled `extract-taste/measure.mjs` (`site`, `image`, `crop`, `pick`, `check`) |
 | `pintaste check [slug-or-path]` | Validate `taste/<slug>/index.html` against `extract-taste` rules |
@@ -112,7 +115,7 @@ pintaste check              # validates index.html with extract-taste measure.mj
 
 ### MCP Surface ([Full MCP Guide](docs/MCP.md))
 
-- **8 Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent`), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas`
+- **9 Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent`), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas`, `taste_export_tokens`
 - **3 Resources:** `taste://collections`, `taste://collection/{slug}/canvas`, `taste://collection/{slug}/digest`
 - **2 Prompts:** `extract-board-taste`, `apply-project-taste`
 

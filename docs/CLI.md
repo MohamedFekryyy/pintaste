@@ -57,6 +57,15 @@ Checks freshness according to `--refresh` (default `auto`), prints live delta no
 ### `pintaste open [slug] [--dir <repo>]`
 Opens `taste/<slug>/index.html` in the default browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows). Defaults to the active project/profile collection if `[slug]` is omitted.
 
+### `pintaste export [slug] [--format css|tailwind|tokens] [--out <file>] [--refresh auto|force|cache] [--dir <repo>]`
+Exports the collection's synthesized `:root` tokens, Google Fonts, typography scale, geometry, and guardrails as:
+- `css`: `:root` custom properties, `@import` Google Fonts, and `.taste-surface` / `.taste-card` / `.taste-heading` helpers
+- `tailwind`: Tailwind v4 `@theme { ... }` block
+- `tokens`: W3C Design Tokens JSON (`$type`, `$value`)
+
+### `pintaste refine [slug] [--provider auto|gemini|anthropic|openai] [--dir <repo>] [--json]`
+Deep-refines `taste/<slug>/index.html` from `source.jpg` + `digest.json` using `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` (removing `Status: starter`). If no API key is set, prints a ready-to-paste multimodal prompt for any coding agent.
+
 ### `pintaste watch [slug-or-url] [--interval 60] [--dir <repo>]`
 Polls Pinterest every `--interval` seconds (minimum `5s`, default `60s`), logs when new pins are detected, rebuilds `source.jpg` + `digest.json`, and preserves refined `index.html` canvases with a drift note.
 
@@ -93,7 +102,9 @@ Starts the Taste MCP server over `stdio` (default) or stateless Streamable HTTP 
 | `--limit <n>` | `sync`, `link` | Max pins sampled into `source.jpg` (`1–25`, default `16`) |
 | `--out <dir>` | `sync` | Custom output parent directory |
 | `--dir <repo>` | Most commands | Target project directory (defaults to `process.cwd()`) |
-| `--refresh <mode>` | `inspect` | `auto` (TTL check, default), `force` (always fetch), `cache` (offline) |
+| `--refresh <mode>` | `inspect`, `export` | `auto` (TTL check, default), `force` (always fetch), `cache` (offline) |
+| `--format <fmt>` | `export` | `css` (default), `tailwind`, or `tokens` (W3C JSON) |
+| `--provider <ai>` | `refine` | `auto` (default), `gemini`, `anthropic`, or `openai` |
 | `--interval <sec>` | `watch` | Polling interval in seconds (default `60`) |
 | `--force` | `sync`, `link` | Overwrite an existing refined `index.html` |
 | `--v5` | `sync`, `link` | Prefer Pinterest API v5 over public scraping |

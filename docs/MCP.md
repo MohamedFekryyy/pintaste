@@ -1,6 +1,6 @@
 # MCP Server Guide
 
-`pintaste-mcp` (`src/mcp/server.ts`) is a thin, taste-first Model Context Protocol server exposing **8 focused tools**, **3 live resources**, and **2 prompts** over `stdio` or stateless Streamable HTTP.
+`pintaste-mcp` (`src/mcp/server.ts`) is a thin, taste-first Model Context Protocol server exposing **9 focused tools**, **3 live resources**, and **2 prompts** over `stdio` or stateless Streamable HTTP.
 
 ---
 
@@ -46,7 +46,7 @@ npm run start:http
 
 ---
 
-## Tools Reference (8 Tools)
+## Tools Reference (9 Tools)
 
 ### 1. `taste_sync_source`
 Fetches a Pinterest profile, board, section, or `v5:board:<id>`, builds `source.jpg` + `digest.json` + starter `index.html`.
@@ -98,6 +98,11 @@ Binds an existing collection slug or new Pinterest URL to `project_dir/.pintaste
 Runs bundled `assets/extract-taste/measure.mjs check` against a collection's `index.html` and returns structured pass/fail output.
 - **Inputs:** `slug` (`string?`, omits to active project/profile), `project_dir` (`string?`)
 - **Annotations:** `readOnlyHint: true`
+
+### 9. `taste_export_tokens`
+Exports a collection's synthesized & canvas tokens as drop-in CSS custom properties (`css`), Tailwind v4 (`tailwind`), or W3C Design Tokens JSON (`tokens`).
+- **Inputs:** `slug` (`string?`, slug or Pinterest URL; omit for active project/profile), `format` (`"css" | "tailwind" | "tokens"`), `project_dir` (`string?`), `refresh` (`"auto" | "force" | "cache"`)
+- **Annotations:** `readOnlyHint: true`, `openWorldHint: true`
 
 ---
 
