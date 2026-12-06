@@ -16,6 +16,8 @@ export interface PintasteConfig {
   requireAuth: boolean;
   port: number;
   pintasteHome: string;
+  ttlSeconds: number;
+  pollSeconds: number;
 }
 
 function parseRetries(raw: string | undefined): number {
@@ -26,6 +28,12 @@ function parseRetries(raw: string | undefined): number {
 function parsePort(raw: string | undefined): number {
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 && n < 65536 ? Math.floor(n) : 3000;
+}
+
+function parseNonNegativeInt(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig {
@@ -50,5 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig
     requireAuth: env.REQUIRE_AUTH === "1" || env.REQUIRE_AUTH === "true",
     port: parsePort(env.PORT),
     pintasteHome: homeDir,
+    ttlSeconds: parseNonNegativeInt(env.PINTASTE_TTL_SECONDS, 60),
+    pollSeconds: parseNonNegativeInt(env.PINTASTE_POLL_SECONDS, 0),
   };
 }

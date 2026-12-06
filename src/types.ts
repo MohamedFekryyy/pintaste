@@ -55,6 +55,22 @@ export interface PaletteSwatch {
   roleHint: "ground" | "surface" | "ink" | "muted" | "accent";
 }
 
+export type RefreshMode = "auto" | "force" | "cache";
+
+export interface LiveSyncStatus {
+  mode: RefreshMode;
+  checked: boolean;
+  changed: boolean;
+  stale: boolean;
+  lastCheckedAt: string;
+  newPinsCount: number;
+  removedPinsCount: number;
+  newPins: Array<{ id: string; title: string; url: string }>;
+  paletteShifted?: boolean;
+  canvasDriftNote?: string;
+  error?: string;
+}
+
 export interface VisualDigest {
   slug: string;
   name: string;
@@ -63,6 +79,8 @@ export interface VisualDigest {
   pinCount: number;
   sampledCount: number;
   fetchedAt: string;
+  lastCheckedAt?: string;
+  pinSignature?: string;
   polarity: "light" | "dark" | "mixed";
   avgLuminance: number;
   avgChroma: number;
@@ -99,6 +117,8 @@ export interface RegistryEntry {
   sourceUrl: string;
   tasteDir: string;
   syncedAt: string;
+  lastCheckedAt?: string;
+  pinSignature?: string;
   pinCount: number;
   sampledCount: number;
   polarity: "light" | "dark" | "mixed";

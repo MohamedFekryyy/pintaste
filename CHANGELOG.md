@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-06
+
+### Added
+- **Live Pin Auto-Sync (`src/taste/live.ts`)**: `ensureFreshCollection()` tracks `pinSignature` and `lastCheckedAt` against `PINTASTE_TTL_SECONDS` (default `60s`), automatically pulling newly added Pinterest pins, re-stitching `source.jpg`, updating `digest.json`, preserving refined `index.html` canvases with `canvasDriftNote`, and falling back gracefully when offline.
+- **Background Watcher (`src/taste/watcher.ts`) & `pintaste watch`**: polls tracked project/profile collections on an interval and emits MCP `resources/updated` notifications in `stdio` mode when `PINTASTE_POLL_SECONDS > 0`.
+- **Zero-Setup MCP Ergonomics (`src/mcp/server.ts`)**: `taste_get_moodboard`, `taste_get_collection`, and `taste_check_canvas` accept an optional `slug` (auto-resolving the active project or profile collection) as well as direct Pinterest URLs/`@handles`, plus `refresh: "auto" | "force" | "cache"`.
+- **1-Step Setup & URL Shorthand (`src/setup/`, `src/cli.ts`)**: added `pintaste setup` wizard with safe MCP client JSON auto-configuration (Claude Desktop, Cursor, Windsurf, Antigravity), `pintaste <pinterest-url>` shorthand, and optional `slug` on `inspect`, `open`, and `check`.
+
 ## [0.1.0] - 2026-12-06
 
 ### Added

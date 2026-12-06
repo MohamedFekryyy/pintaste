@@ -20,21 +20,26 @@ Always resolve taste in this order before designing or writing UI:
 
 ---
 
-## Part A — Syncing & Inspecting Pinterest Sources
+## Part A — Syncing, Live Updates & Inspecting Pinterest Sources
 
-Choose whichever interface your agent runtime supports (both share the exact same underlying taste store):
+Choose whichever interface your agent runtime supports (both share the exact same underlying taste store and automatic live refresh):
 
 | Action | CLI (`pintaste`) | MCP Tool (`taste_*`) |
 | --- | --- | --- |
-| Sync a board, section, or profile | `pintaste sync <url-or-@handle>` | `taste_sync_source` |
+| 1-step setup + MCP client config | `pintaste setup [url]` | — |
+| Sync or link via URL shorthand | `pintaste <url-or-@handle>` | `taste_get_moodboard` / `taste_sync_source` |
 | Bind a collection to this project | `pintaste link <url-or-slug>` | `taste_bind_project` |
 | List synced & bound collections | `pintaste list` | `taste_list_collections` |
-| Read tokens, rules & canvas pieces | `pintaste inspect <slug>` | `taste_get_collection` |
+| Read tokens, rules & live status | `pintaste inspect [slug]` | `taste_get_collection` |
 | View the stitched moodboard image | Open `taste/<slug>/source.jpg` | `taste_get_moodboard` |
 | Get designer baseline profile | `pintaste list --json` | `taste_get_profile` |
-| Validate a refined canvas | `pintaste check <slug>` | `taste_check_canvas` |
+| Watch live as pins are added | `pintaste watch [slug]` | `PINTASTE_POLL_SECONDS` / `refresh: "auto"` |
+| Validate a refined canvas | `pintaste check [slug]` | `taste_check_canvas` |
 
-Public boards, sections, and profiles require **zero authentication**. Secret boards use optional Pinterest API v5 OAuth (`pintaste auth`).
+**Zero-setup & live pin sync:**
+- You can pass a Pinterest URL directly to `taste_get_moodboard` or `taste_get_collection`, or omit `slug` to auto-resolve the active project collection (falling back to the global profile).
+- By default (`refresh: "auto"`), reads check Pinterest when `PINTASTE_TTL_SECONDS` (60s) has elapsed. If new pins were added, `source.jpg` and `digest.json` update automatically while refined `index.html` canvases are preserved with a `liveStatus.canvasDriftNote`. Pass `refresh: "force"` to check immediately or `refresh: "cache"` for offline reads.
+- Public boards, sections, and profiles require **zero authentication**. Secret boards use optional Pinterest API v5 OAuth (`pintaste auth`).
 
 ---
 

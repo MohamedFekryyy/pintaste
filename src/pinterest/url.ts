@@ -156,3 +156,23 @@ export function defaultSlugForTarget(target: ParsedPinterestTarget): string {
       return toSafeSlug(`board-${target.boardId}`);
   }
 }
+
+export function isPinterestInput(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("v5:board:") || /^@[a-zA-Z0-9._-]+$/.test(trimmed)) {
+    return true;
+  }
+  if (/^(?:https?:\/\/)?(?:www\.)?pin\.it\//i.test(trimmed)) {
+    return true;
+  }
+  if (/^https?:\/\//i.test(trimmed) || /^(?:[a-z]{2,3}\.)?pinterest\./i.test(trimmed)) {
+    try {
+      parsePinterestInputSync(trimmed);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}

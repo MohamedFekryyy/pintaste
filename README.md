@@ -1,18 +1,16 @@
 # pintaste
 
-**Agent-agnostic designer taste extraction and delivery from Pinterest profiles and collections.**
+**Agent-agnostic designer taste extraction and live delivery from Pinterest profiles and collections.**
 
-Turn any Pinterest profile, board, or section into a live-code [`extract-taste`](https://github.com/ibelick/skills/tree/main/skills/extract-taste) canvas (`taste/<slug>/index.html` + numbered contact sheet `source.jpg` + OKLCH `digest.json`) that **any coding or design agent** can consume via **CLI**, **Portable Agent Skill (`SKILL.md`)**, or **thin Taste MCP server** (`stdio` + stateless Streamable HTTP with OAuth 2.1).
+Turn any Pinterest profile, board, or section into a live-code [`extract-taste`](https://github.com/ibelick/skills/tree/main/skills/extract-taste) canvas (`taste/<slug>/index.html` + numbered contact sheet `source.jpg` + OKLCH `digest.json`) that stays automatically up to date as you pin new references — consumable by **any coding or design agent** via **CLI**, **Portable Agent Skill (`SKILL.md`)**, or **thin Taste MCP server** (`stdio` + stateless Streamable HTTP with OAuth 2.1).
 
 ## Why `pintaste`?
 
-- **Zero-auth public onboarding:** Paste any public Pinterest profile, board, or section URL — no Pinterest Business account, Developer App, or OAuth review required.
-- **Visual, not just metadata:** Stitches sampled pins into a numbered 4×N contact sheet (`source.jpg`), measures perceptual OKLCH/hex palette shares, polarity, warmth, and aspect profile, and scaffolds an interactive `extract-taste` canvas (`index.html` + `canvas.js`).
-- **Profile vs. Collection hierarchy:** Set a designer's **profile** as baseline personal taste (`~/.pintaste/`), and bind **collections** directly to project repositories (`.pintaste.json` + `taste/<slug>/`).
-- **Works with any agent:**
-  - **Terminal / coding agents** (Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode): zero schema bloat via CLI + portable `.agents/skills/pintaste/SKILL.md`.
-  - **Chat / GUI / cloud agents** (Claude Desktop, remote MCP clients): 8 focused Taste MCP tools, `taste://` resources, `extract-taste` prompts, and native MCP `image` moodboard blocks.
-- **Optional Pinterest API v5 OAuth 2.1:** Unlock secret/private boards with `PINTEREST_ACCESS_TOKEN` or the built-in stateless OAuth 2.1 proxy (`/authorize`, `/token`, `/register`).
+- **1-Step Setup & URL Shorthand:** Run `pintaste setup` to sync your Pinterest URL, install `SKILL.md`, and auto-configure Claude Desktop / Cursor / Windsurf / Antigravity MCP configs — or just run `pintaste <pinterest-url>` anywhere.
+- **Live Pin Auto-Sync:** Reads via MCP (`taste_get_moodboard`, `taste_get_collection`, `taste_get_profile`, `taste://` resources) or `pintaste inspect` automatically check Pinterest once past TTL (`PINTASTE_TTL_SECONDS`, default `60s`), detect newly added pins, re-stitch `source.jpg`, update `digest.json`, and **preserve your refined `index.html`** with a `canvasDriftNote`.
+- **Optional Live Watcher:** Run `pintaste watch` or set `PINTASTE_POLL_SECONDS` on `pintaste-mcp` to poll in the background and emit MCP `resources/updated` notifications.
+- **Zero-Setup MCP Calls:** Pass a Pinterest URL directly to `taste_get_moodboard` / `taste_get_collection`, or omit `slug` to auto-resolve the current project's bound collection (`.pintaste.json`) or global profile.
+- **Zero-Auth Public Onboarding + Optional OAuth 2.1:** Public profiles, boards, and sections work out of the box with no Pinterest Developer App; optional Pinterest API v5 OAuth unlocks secret boards.
 
 ---
 
@@ -21,38 +19,34 @@ Turn any Pinterest profile, board, or section into a live-code [`extract-taste`]
 ```bash
 npm install
 npm run build
+npm link   # optional: exposes `pintaste` and `pintaste-mcp` globally
 ```
 
-### 1. Sync a Pinterest board (zero auth)
+### 1-Step Wizard
 
 ```bash
-node dist/cli.js sync https://www.pinterest.com/<username>/<board>/
-# Or bind directly to the current project repo:
-node dist/cli.js link https://www.pinterest.com/<username>/<board>/
+pintaste setup https://www.pinterest.com/<username>/<board>/
+# Or non-interactive:
+pintaste setup https://www.pinterest.com/<username>/ --yes --configure-mcp
 ```
 
-This creates:
-- `taste/<slug>/source.jpg` — numbered (`01`..`16`) visual moodboard contact sheet (gitignored)
-- `taste/<slug>/.pins/` — high-res individual pins for crop/color picking (gitignored)
-- `taste/<slug>/digest.json` — OKLCH & hex palette shares, polarity, warmth, aspect profile, pin index
-- `taste/<slug>/index.html` & `canvas.js` — interactive `extract-taste` starter canvas
-
-### 2. Install the portable Agent Skill
+### URL Shorthand (anywhere)
 
 ```bash
-# Project-local (.agents/skills/pintaste/SKILL.md) + AGENTS.md pointer
-node dist/cli.js install-skill --project --agents-md
+# Inside a project repo: syncs & binds the board to .pintaste.json
+pintaste https://www.pinterest.com/<username>/<project-board>/
 
-# Or global (~/.agents/skills/pintaste/SKILL.md)
-node dist/cli.js install-skill --global
+# Anywhere with a profile URL or @handle: sets your baseline personal taste
+pintaste @<username>
 ```
 
-### 3. Open & inspect
+### Open, Inspect & Watch Live
 
 ```bash
-node dist/cli.js open <slug>
-node dist/cli.js inspect <slug>
-node dist/cli.js check <slug>
+pintaste open               # opens the active project/profile canvas in browser
+pintaste inspect            # live-checks Pinterest if past TTL & prints tokens/rules
+pintaste watch              # watches bound collections & auto-updates as you pin
+pintaste check              # validates index.html with extract-taste measure.mjs
 ```
 
 ---
@@ -61,13 +55,16 @@ node dist/cli.js check <slug>
 
 | Command | Purpose |
 | --- | --- |
+| `pintaste setup [url]` | 1-step wizard: sync URL, install `SKILL.md`, and configure detected MCP clients |
+| `pintaste <url-or-@handle>` | Shorthand: sync profile globally or bind board/section to current project |
 | `pintaste sync <url-or-@handle>` | Sync a public profile, board, section, or `v5:board:<id>` |
 | `pintaste link <url-or-slug>` | Bind a collection to the current project (`.pintaste.json`) |
 | `pintaste list` | List project-bound and globally synced collections |
-| `pintaste inspect <slug>` | Print parsed `:root` tokens, rules, palette, and canvas pieces |
-| `pintaste open <slug>` | Open `taste/<slug>/index.html` in the browser |
+| `pintaste inspect [slug-or-url]` | Inspect `:root` tokens, rules, palette (`--refresh auto\|force\|cache`) |
+| `pintaste open [slug]` | Open `taste/<slug>/index.html` in the browser (defaults to active collection) |
+| `pintaste watch [slug-or-url]` | Poll Pinterest on `--interval` seconds and refresh `source.jpg` + `digest.json` live |
 | `pintaste measure <cmd> ...` | Run bundled `extract-taste/measure.mjs` (`site`, `image`, `crop`, `pick`, `check`) |
-| `pintaste check <slug-or-path>` | Validate `taste/<slug>/index.html` against `extract-taste` rules |
+| `pintaste check [slug-or-path]` | Validate `taste/<slug>/index.html` against `extract-taste` rules |
 | `pintaste install-skill` | Install `SKILL.md` + `extract-taste` assets into `.agents/skills/pintaste/` |
 | `pintaste auth` | Configure or launch optional Pinterest API v5 OAuth login |
 | `pintaste mcp [--http]` | Run the Taste MCP server over `stdio` or Streamable HTTP |
@@ -76,18 +73,18 @@ node dist/cli.js check <slug>
 
 ## MCP Setup
 
-### Stdio (Claude Desktop / Claude Code / Cursor)
+### Auto-Configured or Manual Stdio
 
-```json
-{
-  "mcpServers": {
-    "pintaste": {
-      "command": "node",
-      "args": ["/absolute/path/to/dist/mcp/stdio.js"]
-    }
-  }
-}
+`pintaste setup --configure-mcp` merges `pintaste` safely into Claude Desktop, Cursor, Windsurf, and Antigravity. For Claude Code:
+
+```bash
+claude mcp add pintaste -- node "/absolute/path/to/dist/mcp/stdio.js"
 ```
+
+Optional environment variables:
+- `PINTASTE_TTL_SECONDS=60` — freshness TTL before auto-checking Pinterest (`0` = always check live)
+- `PINTASTE_POLL_SECONDS=0` — background polling interval in `stdio` mode (`> 0` emits `resources/updated`)
+- `PINTEREST_ACCESS_TOKEN` — optional Pinterest API v5 token for secret/private boards
 
 ### Streamable HTTP (with optional OAuth 2.1)
 
@@ -97,17 +94,17 @@ npm run start:http
 # OAuth login:  GET  http://localhost:3000/auth
 ```
 
-### MCP Surface (8 Tools + Resources + Prompts)
+### MCP Surface (8 Tools + Live Resources + Prompts)
 
-- **Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent`), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas`
-- **Resources:** `taste://collections`, `taste://collection/{slug}/canvas`, `taste://collection/{slug}/digest`
+- **Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection` (slug optional, accepts URL, `refresh`), `taste_get_moodboard` (slug optional, accepts URL, `refresh`, returns base64 JPEG `ImageContent`), `taste_get_profile` (`refresh`), `taste_search_pins` (`refresh`), `taste_bind_project`, `taste_check_canvas` (slug optional)
+- **Resources:** `taste://collections`, `taste://collection/{slug}/canvas` (live), `taste://collection/{slug}/digest` (live)
 - **Prompts:** `extract-board-taste`, `apply-project-taste`
 
 ---
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — End-to-end pipeline, profile/project hierarchy, OAuth 2.1, and security model
+- [ARCHITECTURE.md](ARCHITECTURE.md) — End-to-end pipeline, live freshness & watcher model, MCP auto-configurator, and security model
 - [CHANGELOG.md](CHANGELOG.md) — Version history and release notes
 - [AGENTS.md](AGENTS.md) — Contributor & agent maintenance checklist
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Attributions for vendored and adapted MIT components

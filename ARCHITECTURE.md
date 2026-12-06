@@ -36,10 +36,23 @@ Pinterest URL / @handle / v5:board:<id>
         │
         ▼
 [5] Three Agent-Agnostic Interfaces
-    ├─ CLI (src/cli.ts) — sync, link, list, inspect, open, measure, check, install-skill
+    ├─ CLI (src/cli.ts) — setup, URL shorthand, sync, link, list, inspect, open, watch, measure, check, install-skill
     ├─ Portable Skill (skills/pintaste/SKILL.md) — progressive-disclosure guide
-    └─ Thin Taste MCP (src/mcp/) — 8 tools, taste:// resources, extract-taste prompts
+    └─ Thin Taste MCP (src/mcp/) — 8 tools, live taste:// resources, extract-taste prompts
 ```
+
+---
+
+## Live Freshness & Background Watcher (`src/taste/live.ts`, `src/taste/watcher.ts`)
+
+1. **Pin Signature & TTL:** Every synced `digest.json` records `lastCheckedAt` and a SHA-256 `pinSignature` over the sampled pin IDs and image URLs.
+2. **On-Demand Refresh (`refresh: "auto" | "force" | "cache"`):**
+   - Within `PINTASTE_TTL_SECONDS` (default `60s`), reads return immediately from disk.
+   - Past TTL (or with `force`), `ensureFreshCollection()` fetches the latest Pinterest feed and compares `pinSignature`. Unchanged boards only bump `lastCheckedAt` without re-downloading images.
+   - When pins are added or removed, `source.jpg` and `digest.json` are rebuilt, `liveStatus` reports `newPinsCount`, `paletteShifted`, and — if `index.html` is already `status === "refined"` — preserves the designer's canvas while emitting a `canvasDriftNote`.
+   - Network failures fall back gracefully to the last cached artifacts with `stale: true`.
+3. **Background Watcher & MCP Notifications:** `pintaste watch` (CLI) and `PINTASTE_POLL_SECONDS > 0` (`src/mcp/stdio.ts`) poll tracked collections on an interval and emit `notifications/resources/updated` + `notifications/resources/list_changed` when pins change.
+4. **Zero-Setup & Client Auto-Config (`src/setup/`):** `pintaste setup` safely merges `mcpServers.pintaste` into existing Claude Desktop, Cursor, Windsurf, and Antigravity configs without overwriting other servers.
 
 ---
 

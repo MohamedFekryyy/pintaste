@@ -122,15 +122,17 @@ test("MCP stdio server lists 8 tools, resources, prompts, and returns base64 ima
 
       const colCall = await client.callTool({
         name: "taste_get_collection",
-        arguments: { slug: "obsidian-ui", project_dir: projectDir },
+        arguments: { project_dir: projectDir, refresh: "cache" },
       });
       const colJson = JSON.parse(colCall.content[0].text);
+      assert.equal(colJson.slug, "obsidian-ui");
+      assert.equal(colJson.liveStatus.mode, "cache");
       assert.equal(colJson.canvas.status, "starter");
       assert.ok(colJson.canvas.rootVars["--taste-ground"]);
 
       const moodCall = await client.callTool({
         name: "taste_get_moodboard",
-        arguments: { slug: "obsidian-ui", project_dir: projectDir },
+        arguments: { project_dir: projectDir, refresh: "cache" },
       });
       assert.equal(moodCall.content.length, 2);
       assert.equal(moodCall.content[0].type, "text");

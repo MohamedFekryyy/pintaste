@@ -1,11 +1,17 @@
+import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import type { PintasteConfig } from "../config.js";
 import { fetchPinterestSource } from "../pinterest/source.js";
-import type { FetchImpl, ParsedTasteCanvas, VisualDigest } from "../types.js";
+import type { FetchImpl, NormalizedPin, ParsedTasteCanvas, VisualDigest } from "../types.js";
 import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
 import { downloadAndStitchContactSheet } from "./contact-sheet.js";
 import { registerCollectionGlobally, upsertProjectBinding } from "./store.js";
+
+export function computePinSignature(pins: NormalizedPin[]): string {
+  const payload = pins.map((p) => `${p.id}:${p.imageUrl}`).join("|");
+  return createHash("sha256").update(payload).digest("hex").slice(0, 16);
+}
 
 export interface SyncSourceOptions {
   config: PintasteConfig;
@@ -62,9 +68,17 @@ export async function syncPinterestSource(
   });
 
   const digest = await analyzeCollectionVisuals(collection, sheet.downloaded);
+  const checkedAt = new Date().toISOString();
+  digest.lastCheckedAt = checkedAt;
+  digest.pinSignature = computePinSignature(collection.pins.slice(0, options.limit ?? 16));
+
+  const existingCanvas = parseTasteCanvas(join(tasteDir, "index.html"));
+  const preserveRefinedOnly = options.force
+    ? true
+    : existingCanvas?.status !== "refined";
 
   const { canvasPath, createdStarter } = writeTasteCanvasDirectory(tasteDir, digest, {
-    force: options.force,
+    force: preserveRefinedOnly,
     sheetBuffer: sheet.sheetBuffer,
     sheetWidth: sheet.width,
     sheetHeight: sheet.height,
@@ -81,6 +95,8 @@ export async function syncPinterestSource(
       sourceUrl: digest.sourceUrl,
       tasteDir,
       syncedAt: digest.fetchedAt,
+      lastCheckedAt: checkedAt,
+      pinSignature: digest.pinSignature,
       pinCount: digest.pinCount,
       sampledCount: digest.sampledCount,
       polarity: digest.polarity,

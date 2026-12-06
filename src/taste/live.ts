@@ -1,0 +1,357 @@
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { PintasteConfig } from "../config.js";
+import { fetchPinterestSource } from "../pinterest/source.js";
+import { defaultSlugForTarget, isPinterestInput, resolvePinterestInput } from "../pinterest/url.js";
+import type {
+  FetchImpl,
+  LiveSyncStatus,
+  NormalizedPin,
+  ParsedTasteCanvas,
+  RefreshMode,
+  VisualDigest,
+} from "../types.js";
+import { analyzeCollectionVisuals } from "./analyzer.js";
+import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
+import { downloadAndStitchContactSheet } from "./contact-sheet.js";
+import {
+  listAllSyncedCollections,
+  loadCollectionData,
+  readGlobalRegistry,
+  registerCollectionGlobally,
+  resolveCollectionPaths,
+  upsertProjectBinding,
+  type ResolvedCollectionPaths,
+} from "./store.js";
+import { computePinSignature, syncPinterestSource } from "./sync.js";
+
+export interface PinDiffResult {
+  newPins: Array<{ id: string; title: string; url: string }>;
+  removedPinsCount: number;
+}
+
+export function diffPins(oldPins: NormalizedPin[], newPins: NormalizedPin[]): PinDiffResult {
+  const oldIds = new Set(oldPins.map((p) => p.id));
+  const newIds = new Set(newPins.map((p) => p.id));
+
+  const added = newPins
+    .filter((p) => !oldIds.has(p.id))
+    .map((p) => ({ id: p.id, title: p.title || p.id, url: p.url }));
+  const removedPinsCount = oldPins.filter((p) => !newIds.has(p.id)).length;
+
+  return { newPins: added, removedPinsCount };
+}
+
+export function isDigestStale(
+  digest: VisualDigest,
+  ttlSeconds: number,
+  nowMs: number = Date.now(),
+): boolean {
+  if (ttlSeconds <= 0) return true;
+  const stamp = digest.lastCheckedAt ?? digest.fetchedAt;
+  const parsed = Date.parse(stamp);
+  if (Number.isNaN(parsed)) return true;
+  return nowMs - parsed >= ttlSeconds * 1000;
+}
+
+export function resolveDefaultSlug(
+  pintasteHome: string,
+  projectDir: string = process.cwd(),
+): string | null {
+  const listing = listAllSyncedCollections(pintasteHome, projectDir);
+  if (listing.projectBindings.length > 0) {
+    return listing.projectBindings[0].slug;
+  }
+  const projectLocal = listing.collections.find((c) => c.scope === "project");
+  if (projectLocal) return projectLocal.slug;
+  if (listing.profileSlug) return listing.profileSlug;
+  return listing.collections[0]?.slug ?? null;
+}
+
+export interface EnsureFreshOptions {
+  config: PintasteConfig;
+  projectDir?: string;
+  refresh?: RefreshMode;
+  limit?: number;
+  accessToken?: string;
+  fetchImpl?: FetchImpl;
+  preloadedBuffers?: Map<string, Buffer>;
+  bindProjectIfNew?: boolean;
+}
+
+export interface EnsureFreshResult {
+  slug: string;
+  paths: ResolvedCollectionPaths;
+  digest: VisualDigest | null;
+  canvas: ParsedTasteCanvas | null;
+  liveStatus: LiveSyncStatus;
+}
+
+export async function ensureFreshCollection(
+  slugOrUrl: string | undefined,
+  options: EnsureFreshOptions,
+): Promise<EnsureFreshResult> {
+  const projectDir = resolve(options.projectDir ?? process.cwd());
+  const mode: RefreshMode = options.refresh ?? "auto";
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const rawTarget = slugOrUrl?.trim();
+
+  let targetSlug: string | null = null;
+  let explicitUrl: string | undefined;
+
+  if (!rawTarget) {
+    targetSlug = resolveDefaultSlug(options.config.pintasteHome, projectDir);
+    if (!targetSlug) {
+      throw new Error(
+        "No synced Pinterest collection or profile found. Pass a Pinterest URL (e.g. `pintaste sync <url>`) or link a board to this project.",
+      );
+    }
+  } else if (isPinterestInput(rawTarget)) {
+    const parsed = await resolvePinterestInput(rawTarget, fetchImpl);
+    targetSlug = defaultSlugForTarget(parsed);
+    explicitUrl = parsed.canonicalUrl;
+  } else {
+    targetSlug = rawTarget;
+  }
+
+  let resolved = resolveCollectionPaths(targetSlug, options.config.pintasteHome, projectDir);
+
+  // Zero-setup URL path: sync immediately if not cached yet
+  if (!resolved) {
+    if (!explicitUrl) {
+      throw new Error(
+        `Collection "${targetSlug}" not found. Pass a Pinterest URL directly or run \`pintaste list\`.`,
+      );
+    }
+    const synced = await syncPinterestSource(explicitUrl, {
+      config: options.config,
+      slug: targetSlug,
+      limit: options.limit,
+      projectDir,
+      bindProject: options.bindProjectIfNew ?? false,
+      accessToken: options.accessToken,
+      fetchImpl,
+      preloadedBuffers: options.preloadedBuffers,
+    });
+    const freshResolved = resolveCollectionPaths(
+      synced.slug,
+      options.config.pintasteHome,
+      projectDir,
+    )!;
+    return {
+      slug: synced.slug,
+      paths: freshResolved,
+      digest: synced.digest,
+      canvas: synced.canvas,
+      liveStatus: {
+        mode,
+        checked: true,
+        changed: true,
+        stale: false,
+        lastCheckedAt: synced.digest.lastCheckedAt ?? synced.digest.fetchedAt,
+        newPinsCount: synced.digest.pins.length,
+        removedPinsCount: 0,
+        newPins: synced.digest.pins.map((p) => ({ id: p.id, title: p.title, url: p.url })),
+      },
+    };
+  }
+
+  const { digest, canvas } = loadCollectionData(resolved);
+  const nowIso = new Date().toISOString();
+
+  if (!digest || !digest.sourceUrl) {
+    return {
+      slug: resolved.slug,
+      paths: resolved,
+      digest,
+      canvas,
+      liveStatus: {
+        mode,
+        checked: false,
+        changed: false,
+        stale: false,
+        lastCheckedAt: digest?.lastCheckedAt ?? digest?.fetchedAt ?? nowIso,
+        newPinsCount: 0,
+        removedPinsCount: 0,
+        newPins: [],
+      },
+    };
+  }
+
+  const stale = isDigestStale(digest, options.config.ttlSeconds);
+  const shouldCheck = mode === "force" || (mode === "auto" && stale);
+
+  if (!shouldCheck) {
+    return {
+      slug: resolved.slug,
+      paths: resolved,
+      digest,
+      canvas,
+      liveStatus: {
+        mode,
+        checked: false,
+        changed: false,
+        stale: false,
+        lastCheckedAt: digest.lastCheckedAt ?? digest.fetchedAt,
+        newPinsCount: 0,
+        removedPinsCount: 0,
+        newPins: [],
+      },
+    };
+  }
+
+  try {
+    const limit = Math.min(25, Math.max(1, options.limit ?? Math.max(digest.sampledCount || 16, 16)));
+    const latestCollection = await fetchPinterestSource(digest.sourceUrl, {
+      slug: resolved.slug,
+      limit,
+      accessToken: options.accessToken,
+      config: options.config,
+      fetchImpl,
+    });
+
+    const sampledNewPins = latestCollection.pins.slice(0, limit);
+    const oldSig = digest.pinSignature ?? computePinSignature(digest.pins);
+    const newSig = computePinSignature(sampledNewPins);
+
+    if (oldSig === newSig) {
+      const updatedDigest: VisualDigest = {
+        ...digest,
+        lastCheckedAt: nowIso,
+        pinSignature: newSig,
+        pinCount: latestCollection.pinCount,
+      };
+      writeFileSync(resolved.digestPath, JSON.stringify(updatedDigest, null, 2));
+
+      const reg = readGlobalRegistry(options.config.pintasteHome);
+      if (reg.collections[resolved.slug]) {
+        registerCollectionGlobally(options.config.pintasteHome, {
+          ...reg.collections[resolved.slug],
+          lastCheckedAt: nowIso,
+          pinSignature: newSig,
+          pinCount: latestCollection.pinCount,
+        });
+      }
+
+      return {
+        slug: resolved.slug,
+        paths: resolved,
+        digest: updatedDigest,
+        canvas,
+        liveStatus: {
+          mode,
+          checked: true,
+          changed: false,
+          stale: false,
+          lastCheckedAt: nowIso,
+          newPinsCount: 0,
+          removedPinsCount: 0,
+          newPins: [],
+        },
+      };
+    }
+
+    // Pins changed: re-stitch moodboard, re-analyze palette, preserve refined index.html
+    const pinDiff = diffPins(digest.pins, sampledNewPins);
+    const sheet = await downloadAndStitchContactSheet(latestCollection.pins, {
+      limit,
+      fetchImpl,
+      preloadedBuffers: options.preloadedBuffers,
+      pinsDir: `${resolved.tasteDir}/.pins`,
+    });
+
+    const newDigest = await analyzeCollectionVisuals(
+      { ...latestCollection, slug: resolved.slug },
+      sheet.downloaded,
+    );
+    newDigest.lastCheckedAt = nowIso;
+    newDigest.pinSignature = newSig;
+
+    const isRefined = canvas?.status === "refined";
+    writeTasteCanvasDirectory(resolved.tasteDir, newDigest, {
+      force: !isRefined,
+      sheetBuffer: sheet.sheetBuffer,
+      sheetWidth: sheet.width,
+      sheetHeight: sheet.height,
+    });
+
+    const newCanvas = parseTasteCanvas(resolved.canvasPath);
+    const oldGround = digest.palette.find((s) => s.roleHint === "ground")?.hex;
+    const newGround = newDigest.palette.find((s) => s.roleHint === "ground")?.hex;
+    const oldAccent = digest.palette.find((s) => s.roleHint === "accent")?.hex;
+    const newAccent = newDigest.palette.find((s) => s.roleHint === "accent")?.hex;
+    const paletteShifted = oldGround !== newGround || oldAccent !== newAccent;
+
+    const canvasDriftNote =
+      isRefined && (pinDiff.newPins.length > 0 || paletteShifted)
+        ? `Refined index.html was preserved while source.jpg and digest.json updated (${pinDiff.newPins.length} new pin(s)${paletteShifted ? ", palette shifted" : ""}). Review moodboard & update canvas pieces if needed.`
+        : undefined;
+
+    registerCollectionGlobally(
+      options.config.pintasteHome,
+      {
+        slug: resolved.slug,
+        name: newDigest.name,
+        kind: newDigest.kind,
+        sourceUrl: newDigest.sourceUrl,
+        tasteDir: resolved.tasteDir,
+        syncedAt: newDigest.fetchedAt,
+        lastCheckedAt: nowIso,
+        pinSignature: newSig,
+        pinCount: newDigest.pinCount,
+        sampledCount: newDigest.sampledCount,
+        polarity: newDigest.polarity,
+        status: newCanvas?.status ?? "starter",
+        feels: newCanvas?.feels,
+      },
+      newDigest.kind === "profile",
+    );
+
+    if (resolved.scope === "project") {
+      upsertProjectBinding(projectDir, {
+        slug: resolved.slug,
+        sourceUrl: newDigest.sourceUrl,
+        kind: newDigest.kind,
+        tasteDir: resolved.tasteDir,
+        syncedAt: newDigest.fetchedAt,
+      });
+    }
+
+    return {
+      slug: resolved.slug,
+      paths: resolved,
+      digest: newDigest,
+      canvas: newCanvas,
+      liveStatus: {
+        mode,
+        checked: true,
+        changed: true,
+        stale: false,
+        lastCheckedAt: nowIso,
+        newPinsCount: pinDiff.newPins.length,
+        removedPinsCount: pinDiff.removedPinsCount,
+        newPins: pinDiff.newPins,
+        paletteShifted,
+        canvasDriftNote,
+      },
+    };
+  } catch (err) {
+    return {
+      slug: resolved.slug,
+      paths: resolved,
+      digest,
+      canvas,
+      liveStatus: {
+        mode,
+        checked: true,
+        changed: false,
+        stale: true,
+        lastCheckedAt: digest.lastCheckedAt ?? digest.fetchedAt,
+        newPinsCount: 0,
+        removedPinsCount: 0,
+        newPins: [],
+        error: err instanceof Error ? err.message : String(err),
+      },
+    };
+  }
+}
