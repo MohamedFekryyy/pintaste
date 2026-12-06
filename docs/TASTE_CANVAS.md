@@ -1,0 +1,63 @@
+# Taste Canvas & `extract-taste` Guide
+
+`pintaste` follows [`ibelick/skills/extract-taste`](https://github.com/ibelick/skills/tree/main/skills/extract-taste): **examples of taste in real code, not vague adjectives about it**.
+
+---
+
+## Directory Anatomy (`taste/<slug>/`)
+
+| File | Committed? | Purpose |
+| --- | --- | --- |
+| `index.html` | Yes | Self-contained canvas: `:root` CSS custom properties, `TASTE` header comment, and `<template>` pieces |
+| `canvas.js` | Yes | Interactive pan/zoom/`?solo=<id>` Shadow DOM canvas viewer (vendored MIT) |
+| `digest.json` | Yes | Measured OKLCH & hex swatches, polarity, warmth, aspect profile, pin metadata, `pinSignature`, `lastCheckedAt` |
+| `.gitignore` | Yes | Excludes `source.*` and `.pins/` so reference imagery stays local |
+| `source.jpg` | No | Stitched 4×N numbered moodboard (`01`..`25`) used for visual inspection |
+| `.pins/` | No | High-res individual pins (`01-<id>.jpg`) for `pintaste measure crop/pick` |
+
+---
+
+## Starter vs. Refined Canvas Lifecycle
+
+`parseTasteCanvas()` (`src/taste/canvas.ts`) inspects `taste/<slug>/index.html` and classifies it as:
+- **`starter`**: Created automatically by `pintaste sync` or `pintaste link`. Contains `Status: starter`, measured `:root` variables, `Source` (`source.jpg`), and `Palette` (or a waiting placeholder if the board has 0 pins). On live re-syncs, starter canvases update automatically.
+- **`refined`**: Once a designer or agent removes `Status: starter` and builds out `Signature` or 4+ `<template>` pieces (`Fonts`, `Type scale`, `Signature`, interactive elements, `Application`), `pintaste` marks it `refined`.
+  - **Refined canvas protection:** Adding pins on Pinterest updates `source.jpg` and `digest.json` **without overwriting your refined `index.html`** (unless `--force` is passed). Instead, `liveStatus.canvasDriftNote` alerts the agent that new pins arrived or the palette shifted.
+
+---
+
+## Refining a Starter Canvas Step-by-Step
+
+1. **Inspect the moodboard & measure details:**
+   - Open `taste/<slug>/source.jpg` (or call MCP `taste_get_moodboard`).
+   - Optionally zoom/sample individual pins in `.pins/`:
+     ```bash
+     pintaste measure image taste/<slug>/.pins/01-*.jpg /tmp/m
+     pintaste measure crop taste/<slug>/.pins/01-*.jpg 80,120,300,180 /tmp/crop.png
+     pintaste measure pick taste/<slug>/.pins/01-*.jpg 50,50 180,90
+     ```
+2. **Write 4–12 role-named `:root` variables:**
+   `--taste-ground`, `--taste-surface`, `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-sans`, `--taste-serif`, `--taste-radius`, `--taste-ease`.
+3. **Update the `TASTE` header comment** (remove `Status: starter`):
+   - `Feels:` one plain-English line describing the moodboard's aesthetic character.
+   - `Rules:` 3–6 one-line rules (`<= 130` chars), each with a concrete number (weights, tracking, shares/ratios like `≈ 45% width`, radii, transition durations).
+   - `Swaps:` any open-licence font substitutions for licensed faces.
+   - `Avoid:` explicit anti-patterns that break the board's look.
+4. **Build 6–14 `<template id="..." data-name="..." data-w="...">` pieces:**
+   - Keep `Source` (the only place `source.jpg` appears) and `Palette`.
+   - Add `Fonts`, `Type scale`, `Signature` (up to `960px` wide), 3–6 medium-native element/mark pieces (real `:hover`/`:active`/`:focus-visible` states and `@media (prefers-reduced-motion)` for UI; shapes/texture/lettering for print/editorial), and one `Application` piece (`<= 640px`).
+5. **Check & preview:**
+   ```bash
+   pintaste check <slug>
+   pintaste open <slug>
+   ```
+
+---
+
+## Profile vs. Collection Precedence
+
+When any agent asks for taste without naming a specific board, `resolveDefaultSlug()` and `resolveCollectionPaths()` resolve in this order:
+1. **Project binding** in `<repo>/.pintaste.json` (`projectCollections[0]`)
+2. **Project local folder** `<repo>/taste/<slug>/`
+3. **Global baseline profile** (`~/.pintaste/registry.json` → `profileSlug`)
+4. **Global synced collections** (`~/.pintaste/taste/<slug>/`)

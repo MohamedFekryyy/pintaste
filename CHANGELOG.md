@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Documentation
+- Expanded `README.md` and `ARCHITECTURE.md` with Mermaid architecture & sequence diagrams, full 21-file module map, on-disk schemas, and security boundaries.
+- Added dedicated guides under `docs/`: `CLI.md`, `MCP.md`, `TASTE_CANVAS.md`, `OAUTH_AND_HOSTING.md`, and `TROUBLESHOOTING.md`.
+
 ## [0.2.1] - 2026-12-06
 
 ### Fixed

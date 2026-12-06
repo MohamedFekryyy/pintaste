@@ -7,6 +7,7 @@
 2. **Keep documentation in sync:** Whenever you add, rename, or modify CLI commands (`src/cli.ts`), MCP tools/resources/prompts (`src/mcp/server.ts`), environment variables (`src/config.ts`), or the taste pipeline (`src/taste/`), update all relevant docs in the same commit:
    - `README.md`
    - `ARCHITECTURE.md`
+   - `docs/*.md` (`CLI.md`, `MCP.md`, `TASTE_CANVAS.md`, `OAUTH_AND_HOSTING.md`, `TROUBLESHOOTING.md`)
    - `CHANGELOG.md`
    - `skills/pintaste/SKILL.md`
    - `.env.example` (for new env vars)

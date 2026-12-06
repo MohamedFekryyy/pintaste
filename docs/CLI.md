@@ -1,0 +1,106 @@
+# CLI Reference
+
+Every command in `pintaste` (`src/cli.ts`) works against both public Pinterest URLs (zero auth) and optional Pinterest API v5 credentials (`PINTEREST_ACCESS_TOKEN`).
+
+---
+
+## Supported Pinterest Inputs
+
+| Input Format | Parsed Kind | Example |
+| --- | --- | --- |
+| Profile URL | `profile` | `https://www.pinterest.com/mfaiad2000/` |
+| `@handle` | `profile` | `@mfaiad2000` |
+| Board URL | `board` | `https://www.pinterest.com/mfaiad2000/web-design/` |
+| Section URL | `section` | `https://www.pinterest.com/mfaiad2000/web-design/typography/` |
+| Regional domain | `profile` / `board` / `section` | `https://fr.pinterest.co.uk/studio/editorial/` |
+| Short link | Resolved via HTTP redirect | `https://pin.it/abc123` |
+| API v5 Board ID | `v5-board` (requires token) | `v5:board:578783058300266316` or numeric ID (`>= 6` digits) |
+
+---
+
+## Commands
+
+### `pintaste setup [url]`
+1-step onboarding wizard:
+1. Syncs `[url]` if provided (automatically binds boards to `.pintaste.json` when run inside a project directory, or saves profiles globally).
+2. Installs `SKILL.md` + `extract-taste` helpers (`--global` by default, or `--project`).
+3. Auto-configures detected MCP clients (Claude Desktop, Cursor, Windsurf, Antigravity) when confirmed or when `--configure-mcp` / `--yes` is passed, and prints the Claude Code `claude mcp add` one-liner.
+
+```bash
+pintaste setup https://www.pinterest.com/mfaiad2000/web-design/
+pintaste setup https://www.pinterest.com/mfaiad2000/ --yes --configure-mcp --global
+```
+
+### `pintaste <url-or-@handle>` (URL Shorthand)
+Paste any Pinterest URL or `@handle` directly without a subcommand:
+- **Profile / `@handle`:** runs `sync` globally to set your baseline profile taste.
+- **Board / Section inside a project repo** (contains `.git`, `package.json`, or `.pintaste.json`): runs `link` (syncs into `taste/<slug>/` and binds `.pintaste.json`).
+- **Board / Section outside a project repo:** runs `sync` globally into `~/.pintaste/taste/<slug>/`.
+
+### `pintaste sync <url-or-@handle> [options]`
+Fetches pins, stitches `source.jpg` + `.pins/`, extracts OKLCH palette & visual signals (`digest.json`), and scaffolds `taste/<slug>/index.html`.
+- Use `--link` to also bind to `.pintaste.json`.
+- Use `--out <dir>` to write `<dir>/<slug>/` directly.
+- Re-syncing preserves an already-refined `index.html` unless `--force` is passed.
+
+### `pintaste link <url-or-slug> [--dir <repo>] [--limit 16]`
+Binds an existing synced collection slug or new Pinterest URL to `<repo>/.pintaste.json`.
+
+### `pintaste list [--dir <repo>] [--json]`
+Lists project-bound collections, local `taste/` folders, globally synced collections, and the active `profileSlug`.
+
+### `pintaste inspect [slug-or-url] [--refresh auto|force|cache] [--dir <repo>] [--json]`
+Checks freshness according to `--refresh` (default `auto`), prints live delta notifications if new pins were pulled, and outputs `Status`, `Feels`, `Rules`, `Avoid`, `Palette`, and `Pieces`.
+- If `[slug-or-url]` is omitted, automatically resolves the active project collection or global profile.
+- Passing a Pinterest URL directly syncs it on the fly if not cached yet.
+
+### `pintaste open [slug] [--dir <repo>]`
+Opens `taste/<slug>/index.html` in the default browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows). Defaults to the active project/profile collection if `[slug]` is omitted.
+
+### `pintaste watch [slug-or-url] [--interval 60] [--dir <repo>]`
+Polls Pinterest every `--interval` seconds (minimum `5s`, default `60s`), logs when new pins are detected, rebuilds `source.jpg` + `digest.json`, and preserves refined `index.html` canvases with a drift note.
+
+### `pintaste measure <site|image|crop|pick|check> ...`
+Pass-through wrapper to bundled `assets/extract-taste/measure.mjs`:
+```bash
+pintaste measure image taste/interior/.pins/01-*.jpg /tmp/m
+pintaste measure crop taste/interior/.pins/01-*.jpg 100,100,320,240 /tmp/crop.png
+pintaste measure pick taste/interior/.pins/01-*.jpg 40,40 120,80
+```
+
+### `pintaste check [slug-or-path] [--tmp <dir>]`
+Validates a canvas `index.html` (by slug or file path; defaults to active project/profile) against `extract-taste` structural, contrast, focus, and `prefers-reduced-motion` rules.
+
+### `pintaste install-skill [--project | --global] [--agents-md] [--dir <repo>]`
+Installs `SKILL.md` + `extract-taste` runtime files into:
+- `--project` (default): `<repo>/.agents/skills/pintaste/`
+- `--global`: `~/.agents/skills/pintaste/`
+- `--agents-md`: creates or appends a 2-line `## Design Taste` pointer to `<repo>/AGENTS.md`.
+
+### `pintaste auth [--port 3000]`
+If `PINTEREST_APP_ID` and `PINTEREST_APP_SECRET` are set, launches the local `/auth` browser OAuth helper; otherwise prints instructions for generating a Pinterest API v5 token.
+
+### `pintaste mcp [--http] [--port 3000] [--dir <repo>]`
+Starts the Taste MCP server over `stdio` (default) or stateless Streamable HTTP (`--http`).
+
+---
+
+## Global Flags Reference
+
+| Flag | Applies To | Description |
+| --- | --- | --- |
+| `--slug <name>` | `sync`, `link` | Override target folder slug (sanitized to `[a-z0-9-]+`) |
+| `--limit <n>` | `sync`, `link` | Max pins sampled into `source.jpg` (`1–25`, default `16`) |
+| `--out <dir>` | `sync` | Custom output parent directory |
+| `--dir <repo>` | Most commands | Target project directory (defaults to `process.cwd()`) |
+| `--refresh <mode>` | `inspect` | `auto` (TTL check, default), `force` (always fetch), `cache` (offline) |
+| `--interval <sec>` | `watch` | Polling interval in seconds (default `60`) |
+| `--force` | `sync`, `link` | Overwrite an existing refined `index.html` |
+| `--v5` | `sync`, `link` | Prefer Pinterest API v5 over public scraping |
+| `--project` / `--global` | `setup`, `install-skill` | Scope for installing `SKILL.md` |
+| `--configure-mcp` | `setup` | Merge `pintaste` into detected MCP client configs |
+| `--yes` | `setup` | Run non-interactively using defaults/flags |
+| `--agents-md` | `install-skill` | Add taste instructions to `AGENTS.md` |
+| `--http` / `--port <n>` | `mcp`, `auth` | Run Streamable HTTP server on port `<n>` (default `3000`) |
+| `--tmp <dir>` | `check` | Custom temp directory for `measure.mjs check` screenshots |
+| `--json` | `setup`, `sync`, `link`, `list`, `inspect`, `install-skill` | Emit machine-readable JSON |
