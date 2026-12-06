@@ -4,8 +4,8 @@
 Homebrew Node installs global symlinks into `/opt/homebrew/Cellar/node/<version>/bin`, which may not be in your shell `PATH`. Symlink `pintaste` and `pintaste-mcp` into `~/.local/bin` (or any directory in your `PATH`):
 ```bash
 mkdir -p ~/.local/bin
-ln -sf "/Users/<you>/dev/Pintrest MCP/dist/cli.js" ~/.local/bin/pintaste
-ln -sf "/Users/<you>/dev/Pintrest MCP/dist/mcp/stdio.js" ~/.local/bin/pintaste-mcp
+ln -sf "/path/to/pintaste/dist/cli.js" ~/.local/bin/pintaste
+ln -sf "/path/to/pintaste/dist/mcp/stdio.js" ~/.local/bin/pintaste-mcp
 which pintaste
 ```
 

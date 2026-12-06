@@ -16,7 +16,7 @@ import { registerCollectionGlobally, upsertProjectBinding } from "../dist/taste/
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, "..");
 
-test("MCP stdio server lists 8 tools, resources, prompts, and returns base64 image moodboard", async () => {
+test("MCP stdio server lists 9 tools, resources, prompts, and returns base64 image moodboard", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "pintaste-mcp-test-"));
   const homeDir = join(tmp, "home");
   const projectDir = join(tmp, "proj");

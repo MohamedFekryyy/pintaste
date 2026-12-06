@@ -5,18 +5,6 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-- **20-Case End-to-End Test Suite (`test/e2e-20-cases.test.js`)**: full E2E coverage across agent archetypes (Claude Code, Claude Desktop, Cursor, Windsurf, Antigravity, remote Streamable HTTP, OAuth 2.1, image-generation-capable agents), profile vs. multi-project precedence, live pin auto-sync, refined canvas protection, empty boards, offline fallback, corrupt images, WCAG AA contrast, XSS/path-traversal defense, real headless Chrome `measure.mjs check`, and live MCP resources.
-- **Generated Texture & Asset Guidance**: updated `skills/pintaste/SKILL.md`, `src/mcp/server.ts`, `src/taste/refine.ts`, and `docs/TASTE_CANVAS.md` so image-generation-capable agents synthesize original textures (plaster, concrete, grain, metal, fabric) and visuals matching the board's taste.
-- **Public Open-Source & npm Release Readiness**: added `assets/cover.png` (1280×640 hero banner), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/workflows/release.yml`, `docs/LAUNCH_CHECKLIST.md`, npm `package.json` metadata, and README showcase polish.
-
-### Fixed
-- **HTML Comment Escaping (`src/taste/canvas.ts`)**: `safeCommentText()` now escapes `<` and `>` inside the `TASTE` metadata comment so crafted board titles cannot close comments or inject markup.
-- **Balanced `__PWS_INITIAL_PROPS__` Parsing & Network Errors (`src/pinterest/public-client.ts`)**: switched from lazy regex to balanced JSON brace scanning (handling `</script>` inside pin strings) and propagated real network errors instead of generic empty messages when offline.
-- **Ephemeral Port `0` Support (`src/config.ts`, `src/mcp/http.ts`)**: `parsePort` now accepts `0`, and `createHttpApp` / `startHttpServer` return Express/HTTP server handles cleanly.
-
 ## [0.3.0] - 2026-12-06
 
 ### Added
@@ -24,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Full 8-Piece Interactive Canvas (`src/taste/canvas.ts`)**: every synced board now immediately scaffolds `source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, and `application` `<template>` pieces with loaded Google Fonts and real interactive states (`:hover`, `:active`, `:focus-visible`, `prefers-reduced-motion`).
 - **Drop-In Token Exporter (`src/taste/export.ts`)**: added `pintaste export [slug] --format css|tailwind|tokens` and MCP tool `taste_export_tokens` (9 tools total).
 - **Optional Vision AI Deep-Refine (`src/taste/refine.ts`)**: added `pintaste refine [slug]` supporting `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, and `OPENAI_API_KEY` (with a zero-key multimodal agent prompt fallback).
+- **Generated Texture & Asset Guidance**: updated `skills/pintaste/SKILL.md`, `src/mcp/server.ts`, `src/taste/refine.ts`, and `docs/TASTE_CANVAS.md` so image-generation-capable agents synthesize original textures (plaster, concrete, grain, metal, fabric) and visuals matching the board's taste.
+- **20-Case End-to-End Test Suite (`test/e2e-20-cases.test.js`)**: full E2E coverage across agent archetypes (Claude Code, Claude Desktop, Cursor, Windsurf, Antigravity, remote Streamable HTTP, OAuth 2.1, image-generation-capable agents), profile vs. multi-project precedence, live pin auto-sync, refined canvas protection, empty boards, offline fallback, corrupt images, WCAG AA contrast, XSS/path-traversal defense, real headless Chrome `measure.mjs check`, and live MCP resources.
+- **Public Open-Source & npm Release Readiness**: added `assets/cover.png` (1280×640 hero banner), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/workflows/release.yml`, `docs/LAUNCH_CHECKLIST.md`, npm `package.json` metadata, and README showcase polish.
+
+### Fixed
+- **HTML Comment Escaping (`src/taste/canvas.ts`)**: `safeCommentText()` now escapes `<` and `>` inside the `TASTE` metadata comment so crafted board titles cannot close comments or inject markup.
+- **Balanced `__PWS_INITIAL_PROPS__` Parsing & Network Errors (`src/pinterest/public-client.ts`)**: switched from lazy regex to balanced JSON brace scanning (handling `</script>` inside pin strings) and propagated real network errors instead of generic empty messages when offline.
+- **Ephemeral Port `0` Support (`src/config.ts`, `src/mcp/http.ts`)**: `parsePort` now accepts `0`, and `createHttpApp` / `startHttpServer` return Express/HTTP server handles cleanly.
 
 ## [0.2.1] - 2026-12-06
 
