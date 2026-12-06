@@ -2,15 +2,39 @@ import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import type { PintasteConfig } from "../config.js";
 import { fetchPinterestSource } from "../pinterest/source.js";
-import type { FetchImpl, NormalizedPin, ParsedTasteCanvas, VisualDigest } from "../types.js";
+import type { FetchImpl, NormalizedCollection, NormalizedPin, ParsedTasteCanvas, VisualDigest } from "../types.js";
 import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
 import { downloadAndStitchContactSheet } from "./contact-sheet.js";
 import { registerCollectionGlobally, upsertProjectBinding } from "./store.js";
 
 export function computePinSignature(pins: NormalizedPin[]): string {
+  if (pins.length === 0) return "empty";
   const payload = pins.map((p) => `${p.id}:${p.imageUrl}`).join("|");
   return createHash("sha256").update(payload).digest("hex").slice(0, 16);
+}
+
+export function makeEmptyVisualDigest(collection: NormalizedCollection): VisualDigest {
+  return {
+    slug: collection.slug,
+    name: collection.name,
+    sourceUrl: collection.sourceUrl,
+    kind: collection.kind,
+    pinCount: collection.pinCount,
+    sampledCount: 0,
+    fetchedAt: collection.fetchedAt,
+    lastCheckedAt: new Date().toISOString(),
+    pinSignature: "empty",
+    polarity: "mixed",
+    avgLuminance: 0.5,
+    avgChroma: 0,
+    warmth: "neutral",
+    aspectProfile: { portrait: 0, square: 0, landscape: 0 },
+    palette: [],
+    topDomains: [],
+    pins: [],
+    childBoards: collection.childBoards,
+  };
 }
 
 export interface SyncSourceOptions {
@@ -59,18 +83,30 @@ export async function syncPinterestSource(
 
   const tasteDir = join(baseTasteRoot, collection.slug);
   const pinsDir = join(tasteDir, ".pins");
-
-  const sheet = await downloadAndStitchContactSheet(collection.pins, {
-    limit: options.limit ?? 16,
-    fetchImpl: options.fetchImpl,
-    preloadedBuffers: options.preloadedBuffers,
-    pinsDir,
-  });
-
-  const digest = await analyzeCollectionVisuals(collection, sheet.downloaded);
   const checkedAt = new Date().toISOString();
-  digest.lastCheckedAt = checkedAt;
-  digest.pinSignature = computePinSignature(collection.pins.slice(0, options.limit ?? 16));
+
+  let digest: VisualDigest;
+  let sheetBuffer: Buffer | undefined;
+  let sheetWidth: number | undefined;
+  let sheetHeight: number | undefined;
+
+  if (collection.pins.length === 0) {
+    digest = makeEmptyVisualDigest(collection);
+    digest.lastCheckedAt = checkedAt;
+  } else {
+    const sheet = await downloadAndStitchContactSheet(collection.pins, {
+      limit: options.limit ?? 16,
+      fetchImpl: options.fetchImpl,
+      preloadedBuffers: options.preloadedBuffers,
+      pinsDir,
+    });
+    sheetBuffer = sheet.sheetBuffer;
+    sheetWidth = sheet.width;
+    sheetHeight = sheet.height;
+    digest = await analyzeCollectionVisuals(collection, sheet.downloaded);
+    digest.lastCheckedAt = checkedAt;
+    digest.pinSignature = computePinSignature(collection.pins.slice(0, options.limit ?? 16));
+  }
 
   const existingCanvas = parseTasteCanvas(join(tasteDir, "index.html"));
   const preserveRefinedOnly = options.force
@@ -79,9 +115,9 @@ export async function syncPinterestSource(
 
   const { canvasPath, createdStarter } = writeTasteCanvasDirectory(tasteDir, digest, {
     force: preserveRefinedOnly,
-    sheetBuffer: sheet.sheetBuffer,
-    sheetWidth: sheet.width,
-    sheetHeight: sheet.height,
+    sheetBuffer,
+    sheetWidth,
+    sheetHeight,
   });
 
   const canvas = parseTasteCanvas(canvasPath);

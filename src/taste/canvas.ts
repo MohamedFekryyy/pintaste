@@ -134,9 +134,58 @@ Avoid:    Unmeasured generic defaults; breaking ${digest.polarity} ground contra
 
 export interface WriteCanvasOptions {
   force?: boolean;
-  sheetBuffer: Buffer;
-  sheetWidth: number;
-  sheetHeight: number;
+  sheetBuffer?: Buffer;
+  sheetWidth?: number;
+  sheetHeight?: number;
+}
+
+function buildEmptyStarterCanvasHtml(digest: VisualDigest): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taste · ${escapeHtml(digest.name)}</title>
+<style>
+  :root { --canvas: #e9e9ec; --canvas-ink: #6e6e73; }
+  :root {
+    --taste-ground: #fafaf9;
+    --taste-surface: #f0efec;
+    --taste-ink: #141413;
+    --taste-ink-soft: #6b6b68;
+    --taste-line: rgba(0,0,0,.10);
+    --taste-accent: #3b82f6;
+    --taste-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --taste-radius: 8px;
+    --taste-ease: cubic-bezier(.2,.8,.2,1);
+  }
+</style>
+<script src="canvas.js"></script>
+</head>
+<body>
+<!--
+TASTE · ${safeCommentText(digest.name)}
+Status:   starter (0 pins yet — add pins on Pinterest and pintaste will auto-sync live)
+Source:   ${safeCommentText(digest.sourceUrl)} · captured ${digest.fetchedAt.slice(0, 10)}
+Feels:    Waiting for pins — save references to this Pinterest board and pintaste will extract its visual palette and moodboard automatically
+Rules:    - Add pins to ${safeCommentText(digest.sourceUrl)} to generate source.jpg and measured palette shares
+Avoid:    Unmeasured generic defaults
+-->
+
+<template id="source" data-name="Source · ${escapeHtml(digest.name)} (waiting for pins)" data-w="560">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 14px/1.5 var(--taste-sans); }
+    .empty { padding: 32px; border-radius: 8px; }
+    .meta { color: var(--taste-ink-soft); font-size: 13px; margin-top: 8px; }
+  </style>
+  <div class="empty">
+    <strong>${escapeHtml(digest.name)}</strong> has 0 public pins yet.
+    <div class="meta">Save pins to this board on Pinterest — <code>pintaste</code> watches and auto-syncs live when an agent reads it.</div>
+  </div>
+</template>
+</body>
+</html>
+`;
 }
 
 export function writeTasteCanvasDirectory(
@@ -146,8 +195,10 @@ export function writeTasteCanvasDirectory(
 ): { canvasPath: string; createdStarter: boolean } {
   mkdirSync(tasteDir, { recursive: true });
 
-  // Always refresh reference moodboard, digest, gitignore, and canvas runtime
-  writeFileSync(join(tasteDir, "source.jpg"), options.sheetBuffer);
+  // Refresh reference moodboard when present, plus digest, gitignore, and canvas runtime
+  if (options.sheetBuffer) {
+    writeFileSync(join(tasteDir, "source.jpg"), options.sheetBuffer);
+  }
   writeFileSync(join(tasteDir, "digest.json"), JSON.stringify(digest, null, 2));
   writeFileSync(join(tasteDir, ".gitignore"), "source.*\n.pins/\n");
 
@@ -159,11 +210,11 @@ export function writeTasteCanvasDirectory(
   const canvasPath = join(tasteDir, "index.html");
   const shouldWriteHtml = options.force || !existsSync(canvasPath);
   if (shouldWriteHtml) {
-    writeFileSync(
-      canvasPath,
-      buildStarterCanvasHtml(digest, options.sheetWidth, options.sheetHeight),
-      "utf8",
-    );
+    const html =
+      options.sheetBuffer && options.sheetWidth && options.sheetHeight
+        ? buildStarterCanvasHtml(digest, options.sheetWidth, options.sheetHeight)
+        : buildEmptyStarterCanvasHtml(digest);
+    writeFileSync(canvasPath, html, "utf8");
   }
 
   return { canvasPath, createdStarter: shouldWriteHtml };

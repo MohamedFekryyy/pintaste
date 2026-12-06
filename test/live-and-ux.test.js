@@ -244,3 +244,50 @@ test("configureMcpClient safely merges pintaste into existing MCP configs", () =
     rmSync(tmpHome, { recursive: true, force: true });
   }
 });
+
+test("empty public board scaffolds cleanly and auto-populates when first pin is added", async () => {
+  const tmp = mkdtempSync(join(tmpdir(), "pintaste-empty-"));
+  const homeDir = join(tmp, "home");
+  const projectDir = join(tmp, "proj");
+  try {
+    let remotePins = [];
+    const img1 = await solidPng(220, 210, 195);
+
+    const mockFetch = async (input) => {
+      const u = String(input);
+      if (u.endsWith(".rss")) return new Response(makeBoardRss(remotePins), { status: 200 });
+      if (u.includes("/301.jpg")) return new Response(img1, { status: 200 });
+      return new Response("<html></html>", { status: 200 });
+    };
+
+    const config = loadConfig({ PINTASTE_HOME: homeDir, PINTASTE_TTL_SECONDS: "0" });
+
+    // Initial sync with 0 pins
+    const emptyRes = await ensureFreshCollection("https://www.pinterest.com/studio/new-board/", {
+      config,
+      projectDir,
+      bindProjectIfNew: true,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(emptyRes.slug, "new-board");
+    assert.equal(emptyRes.digest.sampledCount, 0);
+    assert.equal(emptyRes.digest.pinSignature, "empty");
+    assert.equal(existsSync(emptyRes.paths.canvasPath), true);
+    assert.equal(existsSync(emptyRes.paths.sheetPath), false);
+
+    // Add first pin remotely -> live refresh populates source.jpg & digest
+    remotePins = [{ id: "301", title: "First Reference" }];
+    const populated = await ensureFreshCollection("new-board", {
+      config,
+      projectDir,
+      refresh: "force",
+      fetchImpl: mockFetch,
+    });
+    assert.equal(populated.liveStatus.changed, true);
+    assert.equal(populated.liveStatus.newPinsCount, 1);
+    assert.equal(populated.digest.sampledCount, 1);
+    assert.equal(existsSync(populated.paths.sheetPath), true);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

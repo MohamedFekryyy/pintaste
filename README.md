@@ -19,7 +19,7 @@ Turn any Pinterest profile, board, or section into a live-code [`extract-taste`]
 ```bash
 npm install
 npm run build
-npm link   # optional: exposes `pintaste` and `pintaste-mcp` globally
+npm link   # exposes `pintaste` and `pintaste-mcp` (if Homebrew Node's bin isn't in PATH, symlink into ~/.local/bin)
 ```
 
 ### 1-Step Wizard

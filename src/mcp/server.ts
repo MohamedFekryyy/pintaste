@@ -21,7 +21,7 @@ import { syncPinterestSource } from "../taste/sync.js";
 const execFileAsync = promisify(execFile);
 
 export const MCP_SERVER_NAME = "pintaste-mcp";
-export const MCP_SERVER_VERSION = "0.2.0";
+export const MCP_SERVER_VERSION = "0.2.1";
 
 const SERVER_INSTRUCTIONS = `Designer taste server for Pinterest profiles and collections, paired with extract-taste live-code canvases.
 

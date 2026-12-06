@@ -287,15 +287,18 @@ export async function fetchPublicPinterestCollection(
       ? rawBoards.map((b) => normalizeBoardSummary(b, target.username))
       : undefined;
 
-  if (mergedPins.length === 0 && (!childBoards || childBoards.length === 0)) {
+  const primaryBoard = rawBoards[0];
+  const boardExistsButEmpty =
+    (target.kind === "board" || target.kind === "section") &&
+    Boolean(primaryBoard || rssData.title);
+
+  if (mergedPins.length === 0 && (!childBoards || childBoards.length === 0) && !boardExistsButEmpty) {
     const hint =
       htmlStatus === 404 || htmlStatus === 403
         ? "This board or profile may be secret/private or nonexistent. Connect Pinterest API v5 OAuth (`pintaste auth`) to read secret boards."
         : "No public pins were returned by Pinterest for this URL.";
     throw new Error(`Could not fetch public Pinterest data from ${target.canonicalUrl}. ${hint}`);
   }
-
-  const primaryBoard = rawBoards[0];
   const primarySection =
     target.kind === "section"
       ? Object.values(state?.boardsections ?? {}).find(

@@ -23,7 +23,7 @@ import {
   upsertProjectBinding,
   type ResolvedCollectionPaths,
 } from "./store.js";
-import { computePinSignature, syncPinterestSource } from "./sync.js";
+import { computePinSignature, makeEmptyVisualDigest, syncPinterestSource } from "./sync.js";
 
 export interface PinDiffResult {
   newPins: Array<{ id: string; title: string; url: string }>;
@@ -251,28 +251,40 @@ export async function ensureFreshCollection(
       };
     }
 
-    // Pins changed: re-stitch moodboard, re-analyze palette, preserve refined index.html
+    // Pins changed: re-stitch moodboard (or handle empty board), preserve refined index.html
     const pinDiff = diffPins(digest.pins, sampledNewPins);
-    const sheet = await downloadAndStitchContactSheet(latestCollection.pins, {
-      limit,
-      fetchImpl,
-      preloadedBuffers: options.preloadedBuffers,
-      pinsDir: `${resolved.tasteDir}/.pins`,
-    });
+    let newDigest: VisualDigest;
+    let sheetBuffer: Buffer | undefined;
+    let sheetWidth: number | undefined;
+    let sheetHeight: number | undefined;
 
-    const newDigest = await analyzeCollectionVisuals(
-      { ...latestCollection, slug: resolved.slug },
-      sheet.downloaded,
-    );
-    newDigest.lastCheckedAt = nowIso;
-    newDigest.pinSignature = newSig;
+    if (sampledNewPins.length === 0) {
+      newDigest = makeEmptyVisualDigest({ ...latestCollection, slug: resolved.slug });
+      newDigest.lastCheckedAt = nowIso;
+    } else {
+      const sheet = await downloadAndStitchContactSheet(latestCollection.pins, {
+        limit,
+        fetchImpl,
+        preloadedBuffers: options.preloadedBuffers,
+        pinsDir: `${resolved.tasteDir}/.pins`,
+      });
+      sheetBuffer = sheet.sheetBuffer;
+      sheetWidth = sheet.width;
+      sheetHeight = sheet.height;
+      newDigest = await analyzeCollectionVisuals(
+        { ...latestCollection, slug: resolved.slug },
+        sheet.downloaded,
+      );
+      newDigest.lastCheckedAt = nowIso;
+      newDigest.pinSignature = newSig;
+    }
 
     const isRefined = canvas?.status === "refined";
     writeTasteCanvasDirectory(resolved.tasteDir, newDigest, {
       force: !isRefined,
-      sheetBuffer: sheet.sheetBuffer,
-      sheetWidth: sheet.width,
-      sheetHeight: sheet.height,
+      sheetBuffer,
+      sheetWidth,
+      sheetHeight,
     });
 
     const newCanvas = parseTasteCanvas(resolved.canvasPath);

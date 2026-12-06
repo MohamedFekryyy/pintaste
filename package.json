@@ -1,6 +1,6 @@
 {
   "name": "pintaste",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Agent-agnostic designer taste extraction and delivery from Pinterest profiles and collections — CLI, thin Taste MCP server, and portable SKILL.md with extract-taste.",
   "license": "MIT",
   "type": "module",
