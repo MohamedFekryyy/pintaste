@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { loadConfig } from "./config.js";
 import { startHttpServer } from "./mcp/http.js";
 import { buildTasteMcpServer } from "./mcp/server.js";
-import { isPinterestInput, parsePinterestInputSync } from "./pinterest/url.js";
+import { isPinterestInput, resolvePinterestInput } from "./pinterest/url.js";
 import { isProjectDirectory, runSetupWizard } from "./setup/wizard.js";
 import { installPintasteSkill } from "./skill/install.js";
 import { ASSETS_EXTRACT_TASTE_DIR } from "./taste/canvas.js";
@@ -80,6 +80,13 @@ const VALUE_FLAGS = new Set([
   "provider",
 ]);
 
+function parseBooleanValue(val: string): string | boolean {
+  const lower = val.trim().toLowerCase();
+  if (lower === "false" || lower === "0" || lower === "no") return false;
+  if (lower === "true" || lower === "1" || lower === "yes") return true;
+  return val;
+}
+
 function parseFlags(argv: string[]): ParsedArgs {
   const positional: string[] = [];
   const flags: Record<string, string | boolean> = {};
@@ -91,10 +98,16 @@ function parseFlags(argv: string[]): ParsedArgs {
     }
     const eqIdx = arg.indexOf("=");
     if (eqIdx !== -1) {
-      flags[arg.slice(2, eqIdx)] = arg.slice(eqIdx + 1);
+      const key = arg.slice(2, eqIdx);
+      const val = arg.slice(eqIdx + 1);
+      flags[key] = VALUE_FLAGS.has(key) ? val : parseBooleanValue(val);
       continue;
     }
     const key = arg.slice(2);
+    if (key.startsWith("no-") && key.length > 3 && !VALUE_FLAGS.has(key)) {
+      flags[key.slice(3)] = false;
+      continue;
+    }
     const next = argv[i + 1];
     if (next !== undefined && !next.startsWith("--") && VALUE_FLAGS.has(key)) {
       flags[key] = next;
@@ -104,6 +117,11 @@ function parseFlags(argv: string[]): ParsedArgs {
     }
   }
   return { positional, flags };
+}
+
+function booleanFlag(flags: Record<string, string | boolean>, key: string): boolean | undefined {
+  const v = flags[key];
+  return typeof v === "boolean" ? v : undefined;
 }
 
 function stringFlag(flags: Record<string, string | boolean>, key: string): string | undefined {
@@ -153,7 +171,7 @@ async function main(): Promise<void> {
   let command = rawCommand;
   let rest = rawRest;
   if (isPinterestInput(rawCommand)) {
-    const parsed = parsePinterestInputSync(rawCommand);
+    const parsed = await resolvePinterestInput(rawCommand);
     const flagsPreview = parseFlags(rawRest).flags;
     const targetDir = resolve(stringFlag(flagsPreview, "dir") ?? process.cwd());
     const useLink = parsed.kind !== "profile" && isProjectDirectory(targetDir);
@@ -173,7 +191,7 @@ async function main(): Promise<void> {
         projectDir,
         initialUrl: positional[0],
         scope,
-        configureMcp: flags["configure-mcp"] ? true : undefined,
+        configureMcp: booleanFlag(flags, "configure-mcp"),
         yes: Boolean(flags.yes),
         interactive: !asJson,
       });
@@ -184,14 +202,15 @@ async function main(): Promise<void> {
       console.log("\nSetup complete:");
       if (res.synced) {
         console.log(
-          `  Synced:  ${res.synced.slug} (${res.synced.boundProject ? "bound to project" : "global profile"})`,
+          `  Synced:  ${res.synced.slug} (${res.synced.boundProject ? "bound to project" : `global ${res.synced.kind}`})`,
         );
         console.log(`  Canvas:  ${res.synced.canvasPath}`);
       }
       console.log(`  Skill:   ${res.skillInstalled.targetDir}`);
       if (res.mcpConfigured.length > 0) {
         for (const m of res.mcpConfigured) {
-          console.log(`  MCP:     ${m.label} (${m.status}) -> ${m.configPath}`);
+          const errNote = m.error ? ` — ${m.error}` : "";
+          console.log(`  MCP:     ${m.label} (${m.status}) -> ${m.configPath}${errNote}`);
         }
       }
       console.log(`\nClaude Code one-liner:\n  ${res.claudeCodeCommand}`);
@@ -407,6 +426,7 @@ async function main(): Promise<void> {
         config,
         projectDir,
         provider: rawProv as VisionProvider,
+        force: Boolean(flags.force),
       });
       if (asJson) {
         console.log(JSON.stringify(res, null, 2));
@@ -480,7 +500,7 @@ async function main(): Promise<void> {
       const tmp = stringFlag(flags, "tmp") ?? mkdtempSync(join(tmpdir(), "pintaste-check-"));
       try {
         const code = await spawnAsync(process.execPath, [script, "check", htmlPath, tmp]);
-        process.exit(code);
+        process.exitCode = code;
       } finally {
         if (!flags.tmp) rmSync(tmp, { recursive: true, force: true });
       }
@@ -501,6 +521,7 @@ async function main(): Promise<void> {
       console.log(`Installed pintaste skill (${scope}) -> ${res.targetDir}`);
       for (const f of res.filesInstalled) console.log(`  + ${f}`);
       if (res.agentsMdUpdated) console.log(`  + Updated ${res.agentsMdUpdated}`);
+      else if (res.agentsMdSkipped) console.log("  = AGENTS.md already has the taste pointer");
       return;
     }
 

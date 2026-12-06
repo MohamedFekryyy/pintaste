@@ -10,6 +10,7 @@ import type {
   VisualSignals,
 } from "../types.js";
 import { synthesizeDesignSystem } from "./synthesizer.js";
+import { writeJsonAtomic } from "./store.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const ASSETS_EXTRACT_TASTE_DIR = resolve(__dirname, "../../assets/extract-taste");
@@ -23,8 +24,18 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
 function safeCommentText(value: string): string {
   return value
+    .replace(/&/g, "&amp;")
     .replace(/--/g, "—")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -473,8 +484,8 @@ export function writeTasteCanvasDirectory(
   if (options.sheetBuffer) {
     writeFileSync(join(tasteDir, "source.jpg"), options.sheetBuffer);
   }
-  writeFileSync(join(tasteDir, "digest.json"), JSON.stringify(digest, null, 2));
-  writeFileSync(join(tasteDir, ".gitignore"), "source.*\n.pins/\n");
+  writeJsonAtomic(join(tasteDir, "digest.json"), digest);
+  writeFileSync(join(tasteDir, ".gitignore"), "source.*\n.pins/\n.check/\n");
 
   const srcCanvasJs = join(ASSETS_EXTRACT_TASTE_DIR, "canvas.js");
   if (existsSync(srcCanvasJs)) {
@@ -494,28 +505,81 @@ export function writeTasteCanvasDirectory(
   return { canvasPath, createdStarter: shouldWriteHtml };
 }
 
+function stripCssComments(css: string): string {
+  let out = "";
+  let i = 0;
+  while (i < css.length) {
+    const start = css.indexOf("/*", i);
+    if (start === -1) {
+      out += css.slice(i);
+      break;
+    }
+    out += css.slice(i, start);
+    const end = css.indexOf("*/", start + 2);
+    if (end === -1) break;
+    i = end + 2;
+  }
+  return out;
+}
+
+function extractRootBlocks(css: string): string[] {
+  const cleaned = stripCssComments(css);
+  const blocks: string[] = [];
+  let searchFrom = 0;
+  while (searchFrom < cleaned.length) {
+    const idx = cleaned.indexOf(":root", searchFrom);
+    if (idx === -1) break;
+    const openBrace = cleaned.indexOf("{", idx + 5);
+    if (openBrace === -1) break;
+    const between = cleaned.slice(idx + 5, openBrace).trim();
+    if (between.length > 0 && !/^[,.\w\s:()-]+$/.test(between)) {
+      searchFrom = idx + 5;
+      continue;
+    }
+    const closeBrace = cleaned.indexOf("}", openBrace + 1);
+    if (closeBrace === -1) break;
+    blocks.push(cleaned.slice(openBrace + 1, closeBrace));
+    searchFrom = closeBrace + 1;
+  }
+  return blocks;
+}
+
 export function parseTasteCanvas(htmlPath: string): ParsedTasteCanvas | null {
   if (!existsSync(htmlPath)) return null;
   const html = readFileSync(htmlPath, "utf8");
 
-  const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i);
-  const title = titleMatch ? titleMatch[1].trim() : "Taste Canvas";
+  const titleStart = html.search(/<title[^>]*>/i);
+  let title = "Taste Canvas";
+  if (titleStart !== -1) {
+    const gt = html.indexOf(">", titleStart);
+    const titleEnd = gt !== -1 ? html.indexOf("</title>", gt + 1) : -1;
+    if (gt !== -1 && titleEnd !== -1) {
+      title = decodeHtmlEntities(html.slice(gt + 1, titleEnd).trim());
+    }
+  }
 
   const rootVars: Record<string, string> = {};
-  const styleBlocks = html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi);
-  for (const styleMatch of styleBlocks) {
-    const css = styleMatch[1];
-    const rootMatches = css.matchAll(/:root\s*\{([\s\S]*?)\}/g);
-    for (const r of rootMatches) {
-      const decls = r[1].matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);/g);
+  let styleCursor = 0;
+  while (styleCursor < html.length) {
+    const sIdx = html.slice(styleCursor).search(/<style\b[^>]*>/i);
+    if (sIdx === -1) break;
+    const tagStart = styleCursor + sIdx;
+    const gt = html.indexOf(">", tagStart);
+    if (gt === -1) break;
+    const closeIdx = html.toLowerCase().indexOf("</style>", gt + 1);
+    if (closeIdx === -1) break;
+    const css = html.slice(gt + 1, closeIdx);
+    for (const block of extractRootBlocks(css)) {
+      const decls = block.matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;{}]+)(?:;|$)/g);
       for (const d of decls) {
         const name = d[1].trim();
         const val = d[2].trim();
-        if (!name.startsWith("--canvas")) {
+        if (val && !name.startsWith("--canvas")) {
           rootVars[name] = val;
         }
       }
     }
+    styleCursor = closeIdx + 8;
   }
 
   let source: string | undefined;
@@ -525,9 +589,14 @@ export function parseTasteCanvas(htmlPath: string): ParsedTasteCanvas | null {
   let isStarter = false;
   const rules: string[] = [];
 
-  const commentMatches = html.matchAll(/<!--([\s\S]*?)-->/g);
-  for (const cm of commentMatches) {
-    const body = cm[1];
+  let commentCursor = 0;
+  while (commentCursor < html.length) {
+    const start = html.indexOf("<!--", commentCursor);
+    if (start === -1) break;
+    const end = html.indexOf("-->", start + 4);
+    if (end === -1) break;
+    const body = html.slice(start + 4, end);
+    commentCursor = end + 3;
     if (!/TASTE\s*·/i.test(body) && !/Feels:/i.test(body)) continue;
     if (/Status:\s*starter/i.test(body)) isStarter = true;
 
@@ -539,7 +608,7 @@ export function parseTasteCanvas(htmlPath: string): ParsedTasteCanvas | null {
       const kv = line.match(/^(Source|Feels|Rules|Swaps|Avoid|Status)\s*:\s*(.*)$/i);
       if (kv) {
         currentSection = kv[1].toLowerCase();
-        const value = kv[2].trim();
+        const value = decodeHtmlEntities(kv[2].trim());
         if (currentSection === "source" && value) source = value;
         else if (currentSection === "feels" && value) feels = value;
         else if (currentSection === "swaps" && value) swaps = value;
@@ -548,7 +617,7 @@ export function parseTasteCanvas(htmlPath: string): ParsedTasteCanvas | null {
           rules.push(value.replace(/^-\s*/, ""));
         }
       } else if (currentSection === "rules" && line.startsWith("-")) {
-        rules.push(line.replace(/^-\s*/, ""));
+        rules.push(decodeHtmlEntities(line).replace(/^-\s*/, ""));
       }
     }
     break;
@@ -558,23 +627,26 @@ export function parseTasteCanvas(htmlPath: string): ParsedTasteCanvas | null {
   const tplMatches = html.matchAll(/<template\b([^>]*)>/gi);
   for (const tm of tplMatches) {
     const attrs = tm[1];
-    const id = attrs.match(/\bid=["']([^"']+)["']/i)?.[1] ?? "";
-    const name = attrs.match(/\bdata-name=["']([^"']+)["']/i)?.[1] ?? "";
-    const wRaw = attrs.match(/\bdata-w=["'](\d+)["']/i)?.[1];
-    const hRaw = attrs.match(/\bdata-h=["'](\d+)["']/i)?.[1];
+    const idMatch = attrs.match(/\bid=(?:"([^"]*)"|'([^']*)')/i);
+    const id = idMatch ? (idMatch[1] ?? idMatch[2] ?? "") : "";
+    const nameMatch = attrs.match(/\bdata-name=(?:"([^"]*)"|'([^']*)')/i);
+    const name = decodeHtmlEntities(nameMatch ? (nameMatch[1] ?? nameMatch[2] ?? "") : "");
+    const wRaw = attrs.match(/\bdata-w=(?:"(\d+)"|'(\d+)')/i);
+    const hRaw = attrs.match(/\bdata-h=(?:"(\d+)"|'(\d+)')/i);
+    const wStr = wRaw ? (wRaw[1] ?? wRaw[2]) : undefined;
+    const hStr = hRaw ? (hRaw[1] ?? hRaw[2]) : undefined;
     if (id || name) {
       pieces.push({
         id,
         name,
-        width: wRaw ? Number(wRaw) : undefined,
-        height: hRaw ? Number(hRaw) : undefined,
+        width: wStr ? Number(wStr) : undefined,
+        height: hStr ? Number(hStr) : undefined,
       });
     }
   }
 
-  const hasSignature = pieces.some((p) => /^signature\b/i.test(p.name) || p.id === "signature");
   const status: ParsedTasteCanvas["status"] =
-    !isStarter && (hasSignature || pieces.length >= 4) ? "refined" : "starter";
+    isStarter || pieces.length === 0 ? "starter" : "refined";
 
   return {
     path: htmlPath,

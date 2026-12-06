@@ -34,7 +34,7 @@ Bundled `assets/extract-taste/measure.mjs` launches Chrome/Chromium/Edge/Brave/P
 ```bash
 CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" pintaste check
 ```
-*(Basic `pintaste sync`, `source.jpg` stitching, OKLCH `digest.json`, and `starter` canvases do **not** require Chrome — only `sharp`.)*
+*(Basic `pintaste sync`, `source.jpg` stitching, OKLCH `digest.json`, and `starter` canvases do **not** require Chrome — only `sharp`. `measure.mjs` also passes `--use-mock-keychain --password-store=basic` so sandboxed/CI runs on macOS avoid Keychain prompts.)*
 
 ---
 

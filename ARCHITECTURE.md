@@ -112,7 +112,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/cli.ts` | Unified CLI (`setup`, URL shorthand, `sync`, `link`, `list`, `inspect`, `open`, `watch`, `measure`, `check`, `install-skill`, `auth`, `mcp`) |
 | `src/pinterest/url.ts` | URL, `@handle`, `pin.it`, regional domain, and `v5:board:<id>` parser + `isPinterestInput` + path-safe `toSafeSlug` |
 | `src/pinterest/public-client.ts` | Zero-auth public scraper parsing `__PWS_INITIAL_PROPS__` and `.rss` feeds, upgrading `236x` → `736x`, and supporting 0-pin empty boards |
-| `src/pinterest/v5-client.ts` | Pinterest API v5 client with `Retry-After` exponential backoff (capped at 30s), error hints (`v5ErrorHint`), and normalizer |
+| `src/pinterest/v5-client.ts` | Pinterest API v5 client with `Retry-After` backoff (capped at 5s per retry / 20s budget, 15s request timeout), redacted error hints (`v5ErrorHint`), and normalizer |
 | `src/pinterest/source.ts` | Hybrid source router selecting Tier 1 public vs. Tier 2 API v5 (with v5 fallback for private/secret boards when tokenized) |
 | `src/auth/tokens.ts` | `TokenCipher` (AES-256-GCM), `resolveAuthSecret`, S256 `verifyPkce`, and single-use `SpentCodes` tracker |
 | `src/auth/router.ts` | Express OAuth 2.1 endpoints (`/.well-known/*`, `/register`, `/authorize`, `/oauth/pinterest/callback`, `/token`, `/auth`, `/auth/callback`) |
@@ -149,7 +149,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
         ├── index.html              # Live-code extract-taste canvas (:root + rules + pieces)
         ├── canvas.js               # Interactive pan/zoom/solo canvas runtime
         ├── digest.json             # Measured OKLCH palette, polarity, warmth, pins, pinSignature
-        ├── .gitignore              # Ignores source.* and .pins/
+        ├── .gitignore              # Ignores source.*, .pins/, and .check/
         ├── source.jpg              # Stitched numbered contact sheet (gitignored)
         └── .pins/                  # Individual pin JPEGs for crop/pick (gitignored)
 ```
@@ -173,7 +173,8 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 
 ## Security & Trust Boundaries
 
-- **Path Traversal Prevention:** All collection/board/section names pass through `toSafeSlug()` (`[a-z0-9-]+`) before touching disk.
-- **Untrusted Data Isolation:** Pinterest titles, descriptions, links, and domains are HTML-escaped in starter canvases, stripped of `--` inside HTML comments, and explicitly marked as untrusted data in both `SKILL.md` and MCP server instructions.
-- **Reference Asset Hygiene:** `taste/<slug>/.gitignore` and root `.gitignore` exclude `source.*` and `.pins/` so third-party reference imagery is never committed to git.
-- **Zero-Persistence Hosting:** Remote HTTP OAuth seals tokens client-side with AES-256-GCM; no user tokens are written to disk on the server.
+- **Path Traversal & Slug Confinement:** Collection/board/section names pass through `toSafeSlug()` (max 80 chars, `[a-z0-9-]+`), `resolveCollectionPaths()` enforces `isSafeCollectionSlug()` and root containment (`<project>/taste/`, `PINTASTE_HOME/taste/`), and image downloads in `contact-sheet.ts` restrict real-network fetches to HTTPS `pinterest.com`/`pinimg.com` hosts.
+- **Untrusted Data Isolation:** Pinterest titles, descriptions, links, and domains are HTML-escaped in starter canvases (including inside comments and CSS exports), stripped of `--`, and explicitly marked as untrusted data in both `SKILL.md` and MCP server instructions.
+- **Concurrency & Atomic Storage:** `store.ts` and `canvas.ts` use directory locks and atomic temp-file renames when updating `registry.json`, `.pintaste.json`, and `digest.json`.
+- **Reference Asset Hygiene:** `taste/<slug>/.gitignore` and root `.gitignore` exclude `source.*`, `.pins/`, and `.check/` so third-party reference imagery is never committed to git.
+- **Zero-Persistence Hosting:** Remote HTTP OAuth seals tokens client-side with AES-256-GCM; no user tokens are written to disk on the server, and Express returns structured JSON error responses without stack traces.

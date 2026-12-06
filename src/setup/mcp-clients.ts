@@ -20,7 +20,8 @@ export interface ConfigureMcpClientResult {
   clientId: McpClientId;
   label: string;
   configPath: string;
-  status: "created" | "updated" | "unchanged";
+  status: "created" | "updated" | "unchanged" | "skipped" | "error";
+  error?: string;
 }
 
 function getClientDefinitions(
@@ -91,7 +92,13 @@ export function configureMcpClient(
   if (existed) {
     const raw = readFileSync(def.configPath, "utf8").trim();
     if (raw.length > 0) {
-      const parsed = JSON.parse(raw) as unknown;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw) as unknown;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Invalid JSON in ${def.configPath}: ${msg}`);
+      }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         throw new Error(`Existing MCP config at ${def.configPath} is not a JSON object.`);
       }
@@ -104,23 +111,50 @@ export function configureMcpClient(
       ? { ...(root.mcpServers as Record<string, unknown>) }
       : {};
 
-  const current = servers.pintaste as { command?: string; args?: string[] } | undefined;
-  if (
-    current &&
-    current.command === desiredEntry.command &&
-    Array.isArray(current.args) &&
-    current.args.length === 1 &&
-    current.args[0] === desiredEntry.args[0]
-  ) {
-    return {
-      clientId: def.id,
-      label: def.label,
-      configPath: def.configPath,
-      status: "unchanged",
+  const current = servers.pintaste as Record<string, unknown> | undefined;
+  if (current && typeof current === "object" && !Array.isArray(current)) {
+    if ("url" in current || "serverUrl" in current) {
+      return {
+        clientId: def.id,
+        label: def.label,
+        configPath: def.configPath,
+        status: "skipped",
+      };
+    }
+    if (
+      typeof current.command === "string" &&
+      current.command !== "node" &&
+      current.command !== "pintaste-mcp"
+    ) {
+      return {
+        clientId: def.id,
+        label: def.label,
+        configPath: def.configPath,
+        status: "skipped",
+      };
+    }
+    if (
+      current.command === desiredEntry.command &&
+      Array.isArray(current.args) &&
+      current.args.length === 1 &&
+      current.args[0] === desiredEntry.args[0]
+    ) {
+      return {
+        clientId: def.id,
+        label: def.label,
+        configPath: def.configPath,
+        status: "unchanged",
+      };
+    }
+    servers.pintaste = {
+      ...current,
+      command: desiredEntry.command,
+      args: desiredEntry.args,
     };
+  } else {
+    servers.pintaste = desiredEntry;
   }
 
-  servers.pintaste = desiredEntry;
   const updatedRoot = { ...root, mcpServers: servers };
 
   if (!options.dryRun) {

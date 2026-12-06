@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { PintasteConfig } from "../config.js";
-import { isPinterestInput, parsePinterestInputSync } from "../pinterest/url.js";
+import { isPinterestInput, resolvePinterestInput } from "../pinterest/url.js";
 import { installPintasteSkill } from "../skill/install.js";
 import { syncPinterestSource } from "../taste/sync.js";
 import {
@@ -24,8 +24,19 @@ export interface SetupWizardOptions {
 }
 
 export interface SetupWizardResult {
-  synced?: { slug: string; canvasPath: string; sheetPath: string; boundProject: boolean };
-  skillInstalled: { targetDir: string; filesInstalled: string[]; agentsMdUpdated?: string };
+  synced?: {
+    slug: string;
+    kind: "profile" | "board" | "section";
+    canvasPath: string;
+    sheetPath: string;
+    boundProject: boolean;
+  };
+  skillInstalled: {
+    targetDir: string;
+    filesInstalled: string[];
+    agentsMdUpdated?: string;
+    agentsMdSkipped?: boolean;
+  };
   mcpConfigured: ConfigureMcpClientResult[];
   claudeCodeCommand: string;
 }
@@ -67,7 +78,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
         );
         if (scopeAns.trim().toLowerCase().startsWith("p")) scope = "project";
       }
-      if (!options.configureMcp) {
+      if (options.configureMcp === undefined) {
         const names = detected.length
           ? detected.map((d) => d.label).join(", ")
           : "none detected";
@@ -88,7 +99,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
     if (!isPinterestInput(sourceUrl)) {
       throw new Error(`Invalid Pinterest URL or handle: "${sourceUrl}"`);
     }
-    const parsed = parsePinterestInputSync(sourceUrl);
+    const parsed = await resolvePinterestInput(sourceUrl);
     const bindProject =
       parsed.kind !== "profile" && isProjectDirectory(projectDir);
     const res = await syncPinterestSource(sourceUrl, {
@@ -98,6 +109,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
     });
     synced = {
       slug: res.slug,
+      kind: res.digest.kind,
       canvasPath: res.canvasPath,
       sheetPath: res.sheetPath,
       boundProject: bindProject,
@@ -113,9 +125,19 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
   const mcpConfigured: ConfigureMcpClientResult[] = [];
   if (shouldConfigureMcp) {
     for (const client of detected) {
-      mcpConfigured.push(
-        configureMcpClient(client.id, { stdioScriptPath: DEFAULT_MCP_STDIO_PATH }),
-      );
+      try {
+        mcpConfigured.push(
+          configureMcpClient(client.id, { stdioScriptPath: DEFAULT_MCP_STDIO_PATH }),
+        );
+      } catch (err) {
+        mcpConfigured.push({
+          clientId: client.id,
+          label: client.label,
+          configPath: client.configPath,
+          status: "error",
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
 

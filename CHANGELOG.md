@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-06
+
+### Fixed
+- **Headless Chrome Keychain & Temp Cleanup (`assets/extract-taste/measure.mjs`, `src/cli.ts`)**: passed `--use-mock-keychain --password-store=basic` to Chrome so sandboxed/CI runs with redirected `HOME` never trigger macOS Keychain prompts, and fixed `pintaste check` leaking temporary directories on exit.
+- **Path Traversal, SSRF & Atomic Store Hardening (`src/taste/store.ts`, `src/pinterest/url.ts`, `src/taste/contact-sheet.ts`, `src/mcp/http.ts`)**: added `isSafeCollectionSlug()` + root confinement in `resolveCollectionPaths()`, atomic JSON writes + file locks for concurrent `registry.json`/`.pintaste.json`/`digest.json` updates, malformed registry entry tolerance, URL segment/userinfo/port validation, HTTPS Pinterest CDN confinement for image downloads, 80-char slug cap, and JSON error handling in HTTP MCP.
+- **Taste Engine, Synthesizer, Canvas & Export Correctness (`src/taste/analyzer.ts`, `src/taste/synthesizer.ts`, `src/taste/canvas.ts`, `src/taste/export.ts`, `src/taste/refine.ts`)**: fixed EXIF-rotated portrait orientation & 16-bit sRGB handling, guaranteed WCAG AA `>= 4.5:1` contrast across all polarities, added word-boundary font selection, eliminated canvas parser ReDoS while supporting minified `:root` and apostrophes cleanly (and unescaping `<=` in rules), neutralized CSS `*/` comment breakouts, exported real W3C font family names, added `--force` protection + compact digest summary + truncation/prose-fence guards to `refineTasteCanvas()`, and ensured dense sequential `.pins/` index alignment with stale-pin cleanup.
+- **Live Sync, Watcher & MCP Compliance (`src/taste/live.ts`, `src/taste/sync.ts`, `src/taste/watcher.ts`, `src/mcp/server.ts`, `src/mcp/stdio.ts`)**: preserved `sampleLimit` across live refreshes, disambiguated colliding board slugs across users, restored missing `source.jpg` on unchanged live checks, guarded `watcher.onUpdate` after `stop()`, updated MCP `readOnlyHint` annotations, implemented `resources/subscribe` & `resources/unsubscribe`, fixed `taste_check_canvas` persistent `.check/` screenshots, fixed `taste_search_pins` URL matching and `taste_bind_project` unknown-slug errors, and fixed `pintaste-mcp` `SIGINT`/`SIGTERM` shutdown.
+- **Setup Wizard, Skill Installer & Workflow CI (`src/setup/`, `src/skill/install.ts`, `src/cli.ts`, `.github/workflows/release.yml`, `skills/pintaste/SKILL.md`)**: added `--no-configure-mcp`/`--configure-mcp=false`, isolated bad client config errors without aborting remaining clients, safely merged existing `mcpServers.pintaste` `env`/settings, detected `--agents-md` taste heading precisely, fixed release workflow `NODE_AUTH_TOKEN` check, removed internal `docs/LAUNCH_CHECKLIST.md`, trimmed unused internal exports, and updated `SKILL.md` to reflect 8-piece starter canvases.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

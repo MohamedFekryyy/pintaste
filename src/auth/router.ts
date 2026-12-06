@@ -4,7 +4,7 @@ import { SpentCodes, TokenCipher, verifyPkce } from "./tokens.js";
 
 const PINTEREST_AUTHORIZE_URL = "https://www.pinterest.com/oauth/";
 
-export const KNOWN_SCOPES = [
+const KNOWN_SCOPES = [
   "user_accounts:read",
   "boards:read",
   "boards:read_secret",
@@ -12,7 +12,7 @@ export const KNOWN_SCOPES = [
   "pins:read_secret",
 ] as const;
 
-export const DEFAULT_SCOPES = [
+const DEFAULT_SCOPES = [
   "user_accounts:read",
   "boards:read",
   "boards:read_secret",

@@ -70,7 +70,7 @@ Returns parsed `index.html` (`status`, `feels`, `rules`, `swaps`, `avoid`, `:roo
   - `project_dir` (`string?`)
   - `refresh` (`"auto" | "force" | "cache"`, default `"auto"`)
   - `include_pins` (`boolean?`, default `true`)
-- **Annotations:** `readOnlyHint: true`, `openWorldHint: true`
+- **Annotations:** `readOnlyHint: false`, `openWorldHint: true`
 
 ### 4. `taste_get_moodboard`
 Returns the stitched visual contact sheet (`source.jpg`) as an MCP `ImageContent` block (`mimeType: "image/jpeg"`) alongside a JSON text block containing `liveStatus`, `palette`, `feels`, `rules`, and indexed pins (`01`..`25`).
@@ -78,31 +78,31 @@ Returns the stitched visual contact sheet (`source.jpg`) as an MCP `ImageContent
   - `slug` (`string?`): Slug, Pinterest URL/`@handle`, or omit for active project/profile
   - `project_dir` (`string?`)
   - `refresh` (`"auto" | "force" | "cache"`, default `"auto"`)
-- **Annotations:** `readOnlyHint: true`, `openWorldHint: true`
+- **Annotations:** `readOnlyHint: false`, `openWorldHint: true`
 
 ### 5. `taste_get_profile`
 Returns the designer's global profile-level taste (`profileSlug`, `liveStatus`, `canvas`, `digest`, and `collections`), checking Pinterest for updates per `refresh`.
 - **Inputs:** `project_dir` (`string?`), `refresh` (`"auto" | "force" | "cache"`, default `"auto"`)
-- **Annotations:** `readOnlyHint: true`, `openWorldHint: true`
+- **Annotations:** `readOnlyHint: false`, `openWorldHint: true`
 
 ### 6. `taste_search_pins`
 Searches synced collections by title, description, domain, or dominant color hex. Refreshes `slug` live when `slug` is provided.
 - **Inputs:** `query` (`string?`), `slug` (`string?`), `limit` (`number?`, `1–50`, default `15`), `project_dir` (`string?`), `refresh` (`"auto" | "force" | "cache"`)
-- **Annotations:** `readOnlyHint: true`, `openWorldHint: true`
+- **Annotations:** `readOnlyHint: false`, `openWorldHint: true`
 
 ### 7. `taste_bind_project`
 Binds an existing collection slug or new Pinterest URL to `project_dir/.pintaste.json`.
 - **Inputs:** `source_or_slug` (`string`, required), `project_dir` (`string?`), `limit` (`number?`, `1–25`)
 
 ### 8. `taste_check_canvas`
-Runs bundled `assets/extract-taste/measure.mjs check` against a collection's `index.html` and returns structured pass/fail output.
+Runs bundled `assets/extract-taste/measure.mjs check` against a collection's `index.html`, saves solo renders in `taste/<slug>/.check/`, and returns structured pass/fail output (`screenshotsDir`, `output`).
 - **Inputs:** `slug` (`string?`, omits to active project/profile), `project_dir` (`string?`)
 - **Annotations:** `readOnlyHint: true`
 
 ### 9. `taste_export_tokens`
 Exports a collection's synthesized & canvas tokens as drop-in CSS custom properties (`css`), Tailwind v4 (`tailwind`), or W3C Design Tokens JSON (`tokens`).
 - **Inputs:** `slug` (`string?`, slug or Pinterest URL; omit for active project/profile), `format` (`"css" | "tailwind" | "tokens"`), `project_dir` (`string?`), `refresh` (`"auto" | "force" | "cache"`)
-- **Annotations:** `readOnlyHint: true`, `openWorldHint: true`
+- **Annotations:** `readOnlyHint: false`, `openWorldHint: true`
 
 ---
 
@@ -114,8 +114,8 @@ Exports a collection's synthesized & canvas tokens as drop-in CSS custom propert
 | `taste://collection/{slug}/canvas` | `text/html` | Live-refreshed `index.html` canvas for `{slug}` |
 | `taste://collection/{slug}/digest` | `application/json` | Live-refreshed `digest.json` for `{slug}` |
 
-When `PINTASTE_POLL_SECONDS > 0` in `stdio` mode (`src/mcp/stdio.ts`), background updates automatically send:
-- `notifications/resources/updated` for `taste://collection/<slug>/digest` and `taste://collection/<slug>/canvas`
+The server declares `resources.subscribe: true` and handles `resources/subscribe` and `resources/unsubscribe`. When `PINTASTE_POLL_SECONDS > 0` in `stdio` mode (`src/mcp/stdio.ts`), background updates automatically send:
+- `notifications/resources/updated` for subscribed `taste://collection/<slug>/digest` and `taste://collection/<slug>/canvas` URIs
 - `notifications/resources/list_changed`
 
 ---

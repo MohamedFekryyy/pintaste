@@ -1,5 +1,5 @@
 import type { PintasteConfig } from "../config.js";
-import type { FetchImpl, RefreshMode, VisualDigest } from "../types.js";
+import type { FetchImpl, RefreshMode, SynthesizedDesignSystem, VisualDigest } from "../types.js";
 import { ensureFreshCollection } from "./live.js";
 import { synthesizeDesignSystem } from "./synthesizer.js";
 
@@ -19,23 +19,47 @@ export interface ExportTasteResult {
   content: string;
 }
 
+function safeCssComment(value: string): string {
+  return value.replace(/\*\//g, "* /").replace(/\r?\n/g, " ").trim();
+}
+
+function extractLeadingFontName(stack: string | undefined, fallback: string): string {
+  if (!stack) return fallback;
+  const first = stack.split(",")[0]?.trim().replace(/^["']|["']$/g, "");
+  return first || fallback;
+}
+
+function isCompleteDesignSystem(ds: SynthesizedDesignSystem | undefined): ds is SynthesizedDesignSystem {
+  return Boolean(
+    ds &&
+      ds.tokens &&
+      ds.fonts?.display?.family &&
+      ds.fonts?.body?.family &&
+      ds.fonts?.mono?.family &&
+      Array.isArray(ds.typeScale) &&
+      Array.isArray(ds.rules) &&
+      Array.isArray(ds.avoid) &&
+      ds.googleFontsUrl,
+  );
+}
+
 function resolveVarsAndRules(digest: VisualDigest, rootVars: Record<string, string>) {
-  const ds =
-    digest.designSystem ??
-    synthesizeDesignSystem(
-      digest,
-      digest.signals ?? {
-        contrastSpread: 0.45,
-        shadowRatio: 0.2,
-        highlightRatio: 0.25,
-        edgeDensity: 0.25,
-        negativeSpaceRatio: 0.55,
-        gridLinearity: 0.55,
-        textureEnergy: 0.2,
-        densityClass: "balanced",
-        geometryClass: "balanced",
-      },
-    );
+  const ds = isCompleteDesignSystem(digest.designSystem)
+    ? digest.designSystem
+    : synthesizeDesignSystem(
+        digest,
+        digest.signals ?? {
+          contrastSpread: 0.45,
+          shadowRatio: 0.2,
+          highlightRatio: 0.25,
+          edgeDensity: 0.25,
+          negativeSpaceRatio: 0.55,
+          gridLinearity: 0.55,
+          textureEnergy: 0.2,
+          densityClass: "balanced",
+          geometryClass: "balanced",
+        },
+      );
 
   const mergedVars: Record<string, string> = {
     ...ds.tokens,
@@ -55,8 +79,15 @@ export async function exportTasteTokens(
     fetchImpl: options.fetchImpl,
   });
 
-  if (!fresh.digest) {
-    throw new Error(`Digest not found for collection "${fresh.slug}".`);
+  if (
+    !fresh.digest ||
+    !Array.isArray(fresh.digest.palette) ||
+    !Array.isArray(fresh.digest.pins) ||
+    typeof fresh.digest.name !== "string"
+  ) {
+    throw new Error(
+      `Digest for collection "${fresh.slug}" is missing or corrupted. Re-sync with \`pintaste sync\`.`,
+    );
   }
 
   const { ds, mergedVars } = resolveVarsAndRules(fresh.digest, fresh.canvas?.rootVars ?? {});
@@ -69,11 +100,11 @@ export async function exportTasteTokens(
       .map(([k, v]) => `  ${k}: ${v};`)
       .join("\n");
     const content = `/*
- * pintaste export — ${fresh.digest.name} (${fresh.slug})
- * Feels: ${feels}
+ * pintaste export — ${safeCssComment(fresh.digest.name)} (${safeCssComment(fresh.slug)})
+ * Feels: ${safeCssComment(feels)}
  * Rules:
-${rules.map((r) => ` *   - ${r}`).join("\n")}
- * Avoid: ${avoid}
+${rules.map((r) => ` *   - ${safeCssComment(r)}`).join("\n")}
+ * Avoid: ${safeCssComment(avoid)}
  */
 @import url("${ds.googleFontsUrl}");
 
@@ -111,10 +142,10 @@ ${varsLines}
       .join("\n");
 
     const content = `/*
- * pintaste Tailwind v4 @theme — ${fresh.digest.name} (${fresh.slug})
- * Load fonts: ${ds.googleFontsUrl}
- * Feels: ${feels}
- * Avoid: ${avoid}
+ * pintaste Tailwind v4 @theme — ${safeCssComment(fresh.digest.name)} (${safeCssComment(fresh.slug)})
+ * Load fonts: ${safeCssComment(ds.googleFontsUrl)}
+ * Feels: ${safeCssComment(feels)}
+ * Avoid: ${safeCssComment(avoid)}
  */
 @theme {
 ${colorVars}
@@ -129,6 +160,10 @@ ${colorVars}
 `;
     return { slug: fresh.slug, format: "tailwind", content };
   }
+
+  const displayFamily = extractLeadingFontName(mergedVars["--taste-display"], ds.fonts.display.family);
+  const bodyFamily = extractLeadingFontName(mergedVars["--taste-sans"], ds.fonts.body.family);
+  const monoFamily = extractLeadingFontName(mergedVars["--taste-mono"], ds.fonts.mono.family);
 
   // W3C Design Tokens JSON
   const tokenDoc = {
@@ -153,16 +188,21 @@ ${colorVars}
       accentInk: { $type: "color", $value: mergedVars["--taste-accent-ink"] },
     },
     typography: {
-      displayFamily: { $type: "fontFamily", $value: ds.fonts.display.family },
-      bodyFamily: { $type: "fontFamily", $value: ds.fonts.body.family },
-      monoFamily: { $type: "fontFamily", $value: ds.fonts.mono.family },
+      displayFamily: { $type: "fontFamily", $value: displayFamily },
+      bodyFamily: { $type: "fontFamily", $value: bodyFamily },
+      monoFamily: { $type: "fontFamily", $value: monoFamily },
       scale: Object.fromEntries(
         ds.typeScale.map((step) => [
           step.role,
           {
             $type: "typography",
             $value: {
-              fontFamily: step.family,
+              fontFamily:
+                step.family === "display"
+                  ? displayFamily
+                  : step.family === "mono"
+                    ? monoFamily
+                    : bodyFamily,
               fontWeight: step.weight,
               fontSize: `${step.sizePx}px`,
               lineHeight: `${step.lineHeightPx}px`,

@@ -164,11 +164,10 @@ And `pintaste export interior --format tailwind` emits:
 | [docs/TASTE_CANVAS.md](docs/TASTE_CANVAS.md) | How `extract-taste` canvases work, generated textures, starter vs. refined lifecycle |
 | [docs/OAUTH_AND_HOSTING.md](docs/OAUTH_AND_HOSTING.md) | Optional Pinterest API v5 OAuth, secret boards, hosted HTTP server, env vars |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | PATH issues, empty boards, private boards, rate limits, headless Chrome checks |
-| [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) | Step-by-step public repo flip, npm publish, release tag, and launch channels |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local dev setup and pull request guidelines |
 | [SECURITY.md](SECURITY.md) | Private vulnerability reporting and security architecture |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community code of conduct |
-| [CHANGELOG.md](CHANGELOG.md) | Version history (`0.1.0` → `0.3.0`) |
+| [CHANGELOG.md](CHANGELOG.md) | Version history (`0.1.0` → `0.3.1`) |
 | [AGENTS.md](AGENTS.md) | Contributor & agent maintenance rules |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Attributions for vendored and adapted MIT components |
 

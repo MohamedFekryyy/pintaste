@@ -275,19 +275,25 @@ export async function analyzeCollectionVisuals(
     try {
       const meta = await sharp(item.buffer).metadata();
       if (meta.width && meta.height) {
-        const ratio = meta.width / meta.height;
+        const rotated = Boolean(meta.orientation && meta.orientation >= 5 && meta.orientation <= 8);
+        const effW = rotated ? meta.height : meta.width;
+        const effH = rotated ? meta.width : meta.height;
+        const ratio = effW / effH;
         if (ratio < 0.9) portrait++;
         else if (ratio > 1.1) landscape++;
         else square++;
       }
 
+      const rotatedPipe = sharp(item.buffer).rotate();
       const [{ data }, gray] = await Promise.all([
-        sharp(item.buffer)
+        rotatedPipe
+          .clone()
+          .toColorspace("srgb")
           .removeAlpha()
           .resize(24, 24, { fit: "inside" })
           .raw()
           .toBuffer({ resolveWithObject: true }),
-        measureGrayscaleSignals(item.buffer),
+        measureGrayscaleSignals(await rotatedPipe.clone().toBuffer()),
       ]);
 
       if (gray) grayMetrics.push(gray);

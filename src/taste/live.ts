@@ -1,8 +1,8 @@
-import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { PintasteConfig } from "../config.js";
 import { fetchPinterestSource } from "../pinterest/source.js";
-import { defaultSlugForTarget, isPinterestInput, resolvePinterestInput } from "../pinterest/url.js";
+import { defaultSlugForTarget, isPinterestInput, resolvePinterestInput, toSafeSlug } from "../pinterest/url.js";
 import type {
   FetchImpl,
   LiveSyncStatus,
@@ -21,6 +21,7 @@ import {
   registerCollectionGlobally,
   resolveCollectionPaths,
   upsertProjectBinding,
+  writeJsonAtomic,
   type ResolvedCollectionPaths,
 } from "./store.js";
 import { computePinSignature, makeEmptyVisualDigest, syncPinterestSource } from "./sync.js";
@@ -98,6 +99,7 @@ export async function ensureFreshCollection(
 
   let targetSlug: string | null = null;
   let explicitUrl: string | undefined;
+  let explicitUsername: string | undefined;
 
   if (!rawTarget) {
     targetSlug = resolveDefaultSlug(options.config.pintasteHome, projectDir);
@@ -110,11 +112,23 @@ export async function ensureFreshCollection(
     const parsed = await resolvePinterestInput(rawTarget, fetchImpl);
     targetSlug = defaultSlugForTarget(parsed);
     explicitUrl = parsed.canonicalUrl;
+    if ("username" in parsed) explicitUsername = parsed.username;
   } else {
     targetSlug = rawTarget;
   }
 
   let resolved = resolveCollectionPaths(targetSlug, options.config.pintasteHome, projectDir);
+
+  // Disambiguate when two different Pinterest users share the same board slug
+  if (resolved && explicitUrl) {
+    const existingData = loadCollectionData(resolved);
+    const existingUrl = existingData.digest?.sourceUrl;
+    const norm = (u: string) => u.trim().toLowerCase().replace(/\/+$/, "");
+    if (existingUrl && norm(existingUrl) !== norm(explicitUrl) && explicitUsername) {
+      targetSlug = toSafeSlug(`${explicitUsername}-${targetSlug}`);
+      resolved = resolveCollectionPaths(targetSlug, options.config.pintasteHome, projectDir);
+    }
+  }
 
   // Zero-setup URL path: sync immediately if not cached yet
   if (!resolved) {
@@ -201,7 +215,8 @@ export async function ensureFreshCollection(
   }
 
   try {
-    const limit = Math.min(25, Math.max(1, options.limit ?? Math.max(digest.sampledCount || 16, 16)));
+    const rawLimit = options.limit ?? digest.sampleLimit ?? (digest.sampledCount || 16);
+    const limit = Math.min(25, Math.max(1, Math.floor(Number.isFinite(rawLimit) ? rawLimit : 16)));
     const latestCollection = await fetchPinterestSource(digest.sourceUrl, {
       slug: resolved.slug,
       limit,
@@ -213,15 +228,17 @@ export async function ensureFreshCollection(
     const sampledNewPins = latestCollection.pins.slice(0, limit);
     const oldSig = digest.pinSignature ?? computePinSignature(digest.pins);
     const newSig = computePinSignature(sampledNewPins);
+    const sheetMissing = digest.sampledCount > 0 && !existsSync(resolved.sheetPath);
 
-    if (oldSig === newSig) {
+    if (oldSig === newSig && !sheetMissing) {
       const updatedDigest: VisualDigest = {
         ...digest,
+        sampleLimit: limit,
         lastCheckedAt: nowIso,
         pinSignature: newSig,
         pinCount: latestCollection.pinCount,
       };
-      writeFileSync(resolved.digestPath, JSON.stringify(updatedDigest, null, 2));
+      writeJsonAtomic(resolved.digestPath, updatedDigest);
 
       const reg = readGlobalRegistry(options.config.pintasteHome);
       if (reg.collections[resolved.slug]) {
@@ -251,7 +268,7 @@ export async function ensureFreshCollection(
       };
     }
 
-    // Pins changed: re-stitch moodboard (or handle empty board), preserve refined index.html
+    // Pins changed (or missing moodboard needs re-stitch): preserve refined index.html
     const pinDiff = diffPins(digest.pins, sampledNewPins);
     let newDigest: VisualDigest;
     let sheetBuffer: Buffer | undefined;
@@ -260,7 +277,15 @@ export async function ensureFreshCollection(
 
     if (sampledNewPins.length === 0) {
       newDigest = makeEmptyVisualDigest({ ...latestCollection, slug: resolved.slug });
+      newDigest.sampleLimit = limit;
       newDigest.lastCheckedAt = nowIso;
+      if (existsSync(resolved.sheetPath)) {
+        rmSync(resolved.sheetPath, { force: true });
+      }
+      const pinsDir = join(resolved.tasteDir, ".pins");
+      if (existsSync(pinsDir)) {
+        rmSync(pinsDir, { recursive: true, force: true });
+      }
     } else {
       const sheet = await downloadAndStitchContactSheet(latestCollection.pins, {
         limit,
@@ -275,6 +300,7 @@ export async function ensureFreshCollection(
         { ...latestCollection, slug: resolved.slug },
         sheet.downloaded,
       );
+      newDigest.sampleLimit = limit;
       newDigest.lastCheckedAt = nowIso;
       newDigest.pinSignature = newSig;
     }
