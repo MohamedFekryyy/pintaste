@@ -8,10 +8,10 @@ Every command in `pintaste` (`src/cli.ts`) works against both public Pinterest U
 
 | Input Format | Parsed Kind | Example |
 | --- | --- | --- |
-| Profile URL | `profile` | `https://www.pinterest.com/mfaiad2000/` |
-| `@handle` | `profile` | `@mfaiad2000` |
-| Board URL | `board` | `https://www.pinterest.com/mfaiad2000/web-design/` |
-| Section URL | `section` | `https://www.pinterest.com/mfaiad2000/web-design/typography/` |
+| Profile URL | `profile` | `https://www.pinterest.com/studio/` |
+| `@handle` | `profile` | `@studio` |
+| Board URL | `board` | `https://www.pinterest.com/studio/web-design/` |
+| Section URL | `section` | `https://www.pinterest.com/studio/web-design/typography/` |
 | Regional domain | `profile` / `board` / `section` | `https://fr.pinterest.co.uk/studio/editorial/` |
 | Short link | Resolved via HTTP redirect | `https://pin.it/abc123` |
 | API v5 Board ID | `v5-board` (requires token) | `v5:board:578783058300266316` or numeric ID (`>= 6` digits) |
@@ -27,8 +27,8 @@ Every command in `pintaste` (`src/cli.ts`) works against both public Pinterest U
 3. Auto-configures detected MCP clients (Claude Desktop, Cursor, Windsurf, Antigravity) when confirmed or when `--configure-mcp` / `--yes` is passed, and prints the Claude Code `claude mcp add` one-liner.
 
 ```bash
-pintaste setup https://www.pinterest.com/mfaiad2000/web-design/
-pintaste setup https://www.pinterest.com/mfaiad2000/ --yes --configure-mcp --global
+pintaste setup https://www.pinterest.com/studio/web-design/
+pintaste setup https://www.pinterest.com/studio/ --yes --configure-mcp --global
 ```
 
 ### `pintaste <url-or-@handle>` (URL Shorthand)

@@ -61,3 +61,12 @@ When any agent asks for taste without naming a specific board, `resolveDefaultSl
 2. **Project local folder** `<repo>/taste/<slug>/`
 3. **Global baseline profile** (`~/.pintaste/registry.json` → `profileSlug`)
 4. **Global synced collections** (`~/.pintaste/taste/<slug>/`)
+
+---
+
+## Generated Textures & Material Assets
+
+When `pintaste` runs inside an AI agent that has image-generation capabilities (such as a built-in image generator tool or subagent), the agent is explicitly encouraged to synthesize **original** textures and visuals whenever CSS/SVG alone cannot capture the board's tactile materiality:
+- Surface textures: raw concrete, lime plaster, fine paper grain, linen, brushed metal, stone, or wood.
+- Atmospheric backdrops or original editorial/product visuals matching the collection's `:root` hex/OKLCH palette, polarity, warmth, and lighting rules.
+- Keep `source.*` and `.pins/` strictly reference-only (never crop or ship third-party Pinterest photos); save newly generated textures in `taste/<slug>/generated/` for canvas studies or `public/assets/taste/` for application builds.

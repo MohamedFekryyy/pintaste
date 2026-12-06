@@ -1,11 +1,20 @@
 {
   "name": "pintaste",
   "version": "0.3.0",
-  "description": "Agent-agnostic designer taste extraction and delivery from Pinterest profiles and collections — CLI, thin Taste MCP server, and portable SKILL.md with extract-taste.",
+  "description": "Agent-agnostic designer taste extraction and live delivery from Pinterest profiles and collections — CLI, thin Taste MCP server, and portable SKILL.md with extract-taste.",
   "license": "MIT",
+  "author": "MohamedFekryyy",
   "type": "module",
   "engines": {
     "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MohamedFekryyy/pintaste.git"
+  },
+  "homepage": "https://github.com/MohamedFekryyy/pintaste#readme",
+  "bugs": {
+    "url": "https://github.com/MohamedFekryyy/pintaste/issues"
   },
   "bin": {
     "pintaste": "dist/cli.js",
@@ -13,7 +22,7 @@
   },
   "files": [
     "dist",
-    "assets",
+    "assets/extract-taste",
     "skills",
     "README.md",
     "LICENSE",
@@ -21,6 +30,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "dev": "tsc --watch",
     "start:mcp": "node dist/mcp/stdio.js",
@@ -31,11 +41,19 @@
     "pinterest",
     "taste",
     "design",
+    "design-tokens",
+    "design-systems",
     "mcp",
+    "mcp-server",
     "cli",
     "agent-skills",
     "extract-taste",
-    "moodboard"
+    "claude-code",
+    "cursor",
+    "tailwind",
+    "oklch",
+    "moodboard",
+    "ai-agents"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

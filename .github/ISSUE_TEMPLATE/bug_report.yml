@@ -1,0 +1,33 @@
+name: Bug Report
+description: Report a bug in pintaste CLI, MCP server, or taste extraction
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug!
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the unexpected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact CLI command, MCP tool call, or Pinterest URL format (public boards only please).
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - OS: macOS / Linux / Windows
+        - Node version (`node -v`):
+        - pintaste version:
+        - Agent client (Claude Code, Cursor, Antigravity, Claude Desktop, etc.):
+    validations:
+      required: true

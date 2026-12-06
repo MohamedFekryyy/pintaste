@@ -1,0 +1,17 @@
+name: Feature Request
+description: Suggest an improvement for pintaste
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What designer or agent workflow would this improve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed CLI command, MCP tool, or canvas behavior
+    validations:
+      required: true

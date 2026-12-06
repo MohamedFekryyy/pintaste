@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Generated Texture & Asset Guidance**: updated `skills/pintaste/SKILL.md`, `src/mcp/server.ts`, `src/taste/refine.ts`, and `docs/TASTE_CANVAS.md` so image-generation-capable agents synthesize original textures (plaster, concrete, grain, metal, fabric) and visuals matching the board's taste.
+- **Public Open-Source & npm Release Readiness**: added `assets/cover.png` (1280×640 hero banner), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/workflows/release.yml`, `docs/LAUNCH_CHECKLIST.md`, npm `package.json` metadata, and README showcase polish.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

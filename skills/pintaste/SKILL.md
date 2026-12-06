@@ -82,6 +82,12 @@ Keep the existing `Source` piece (the one and only place `source.jpg` appears) a
    - *Object / Material / Spatial board:* material/surface finishes, edge lighting, and proportion studies.
 5. **`Application · ...`** (≤ 640 wide) — apply the board's values and rules to a new artifact the source doesn't have (e.g. a settings card, product card, ticket, or dialog).
 
+### Original Textures & Generated Imagery (When Your Agent Can Generate Images)
+If your runtime includes an image-generation tool or subagent (e.g., `image-generator`, Imagen, DALL·E, Flux), **feel free to generate bespoke textures and original visuals** whenever CSS/SVG alone cannot capture the board's materiality:
+- **What to generate:** tactile surface textures (raw concrete, lime plaster, brushed aluminum, fine paper grain, linen weave, wood grain), subtle atmospheric light/shadow backdrops, or original editorial/product hero artwork matching the board's `:root` hex/OKLCH palette, polarity, warmth, and lighting rules.
+- **Originality rule:** never copy, crop, or reuse third-party Pinterest photos from `source.jpg` or `.pins/` — always synthesize fresh, original assets inspired by the extracted taste.
+- **Where to save:** store canvas-study textures under `taste/<slug>/generated/` (and production app textures under `public/assets/taste/` or the project's asset folder), and document them under `Swaps:` / `Assets:` in the `TASTE` header comment.
+
 ### 4. Check & Open
 - Run `pintaste check <slug>` (or `taste_check_canvas`). Fix every error and warning (missing core pieces, rules without numbers, unloaded fonts, duplicate large lines, missing focus or `prefers-reduced-motion` styles, cut-off pieces).
 - Visually verify the solo renders or open `pintaste open <slug>` to review interactively.
@@ -96,3 +102,4 @@ When implementing UI, brand assets, or visual layouts:
 1. Check `.pintaste.json` (or `pintaste inspect <slug>` / `taste_get_collection`).
 2. Read the active canvas's `:root` variables, `Feels / Rules / Avoid` header, `Palette`, `Fonts`, `Type scale`, `Signature`, relevant element pieces, and `Application`.
 3. Copy the `:root` block and reuse piece CSS directly. Hold every `Rule` and `Avoid` strictly. Never import the source's brand names, copy, or reference photos into production code.
+4. **Image-capable agents:** If the build benefits from tactile textures (paper grain, plaster, metal, fabric), subtle surface maps, or original hero artwork, generate them fresh using the extracted palette, polarity, and lighting rules instead of generic stock placeholders.
