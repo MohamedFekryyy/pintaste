@@ -4,8 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-export const BUNDLED_SKILL_DIR = resolve(__dirname, "../../skills/pintaste");
-export const BUNDLED_ASSETS_DIR = resolve(__dirname, "../../assets/extract-taste");
+const BUNDLED_SKILL_DIR = resolve(__dirname, "../../skills/pintaste");
+const BUNDLED_ASSETS_DIR = resolve(__dirname, "../../assets/extract-taste");
 
 export interface InstallSkillOptions {
   scope: "project" | "global";
@@ -18,6 +18,7 @@ export interface InstallSkillResult {
   targetDir: string;
   filesInstalled: string[];
   agentsMdUpdated?: string;
+  agentsMdSkipped?: boolean;
 }
 
 export function installPintasteSkill(options: InstallSkillOptions): InstallSkillResult {
@@ -47,6 +48,7 @@ export function installPintasteSkill(options: InstallSkillOptions): InstallSkill
   }
 
   let agentsMdUpdated: string | undefined;
+  let agentsMdSkipped = false;
   if (options.updateAgentsMd) {
     const root = resolve(options.projectDir ?? process.cwd());
     const agentsPath = join(root, "AGENTS.md");
@@ -55,9 +57,11 @@ export function installPintasteSkill(options: InstallSkillOptions): InstallSkill
 
     if (existsSync(agentsPath)) {
       const existing = readFileSync(agentsPath, "utf8");
-      if (!existing.includes("pintaste") && !existing.includes("taste/<slug>")) {
+      if (!existing.includes("## Design Taste") && !existing.includes("taste/<slug>/index.html")) {
         writeFileSync(agentsPath, existing.trimEnd() + "\n" + snippet, "utf8");
         agentsMdUpdated = agentsPath;
+      } else {
+        agentsMdSkipped = true;
       }
     } else {
       writeFileSync(agentsPath, "# Project Agent Instructions\n" + snippet, "utf8");
@@ -65,5 +69,10 @@ export function installPintasteSkill(options: InstallSkillOptions): InstallSkill
     }
   }
 
-  return { targetDir: baseDir, filesInstalled, agentsMdUpdated };
+  return {
+    targetDir: baseDir,
+    filesInstalled,
+    agentsMdUpdated,
+    ...(agentsMdSkipped ? { agentsMdSkipped } : {}),
+  };
 }

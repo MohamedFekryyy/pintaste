@@ -130,6 +130,7 @@ export interface VisualDigest {
   kind: "board" | "section" | "profile";
   pinCount: number;
   sampledCount: number;
+  sampleLimit?: number;
   fetchedAt: string;
   lastCheckedAt?: string;
   pinSignature?: string;

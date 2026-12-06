@@ -7,10 +7,19 @@ import type {
 } from "../types.js";
 import { toSafeSlug } from "./url.js";
 
-export interface PinterestErrorBody {
+interface PinterestErrorBody {
   code?: number;
   message?: string;
   [key: string]: unknown;
+}
+
+function redactAndTruncate(text: string, token?: string): string {
+  let out = text.replace(/\s+/g, " ").trim();
+  if (token) {
+    out = out.split(token).join("[REDACTED]");
+  }
+  out = out.replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]");
+  return out.length > 300 ? `${out.slice(0, 300)}...` : out;
 }
 
 export class PinterestApiError extends Error {
@@ -19,14 +28,15 @@ export class PinterestApiError extends Error {
   readonly endpoint: string;
   readonly body: unknown;
 
-  constructor(status: number, endpoint: string, body: unknown) {
+  constructor(status: number, endpoint: string, body: unknown, tokenToRedact?: string) {
     const parsed = (body ?? {}) as PinterestErrorBody;
-    const detail =
+    const rawDetail =
       typeof parsed.message === "string" && parsed.message.length > 0
         ? parsed.message
         : typeof body === "string" && body.length > 0
           ? body
           : "no error message returned";
+    const detail = redactAndTruncate(rawDetail, tokenToRedact);
     super(`Pinterest API ${status} on ${endpoint}: ${detail}`);
     this.name = "PinterestApiError";
     this.status = status;
@@ -51,7 +61,7 @@ export function v5ErrorHint(error: PinterestApiError): string {
   }
 }
 
-export type QueryValue = string | number | boolean | string[] | undefined | null;
+type QueryValue = string | number | boolean | string[] | undefined | null;
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -98,7 +108,9 @@ interface PaginatedResponse<T> {
   bookmark?: string;
 }
 
-const MAX_RETRY_AFTER_MS = 30_000;
+const MAX_RETRY_AFTER_MS = 5_000;
+const MAX_TOTAL_RETRY_SLEEP_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 
 function parseRetryAfterMs(header: string | null): number | null {
   if (!header) return null;
@@ -141,6 +153,11 @@ export class PinterestV5Client {
         "No Pinterest API v5 access token configured. Set PINTEREST_ACCESS_TOKEN or run `pintaste auth`.",
       );
     }
+    if (/[\r\n\0]/.test(token)) {
+      throw new Error(
+        "Invalid Pinterest access token format (contains whitespace or control characters).",
+      );
+    }
 
     const url = new URL(`${this.baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`);
     if (options.query) {
@@ -165,12 +182,21 @@ export class PinterestV5Client {
       bodyString = JSON.stringify(options.body);
     }
 
+    let sleptMs = 0;
     for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
-      const response = await this.fetchImpl(url.toString(), {
-        method: options.method ?? "GET",
-        headers,
-        body: bodyString,
-      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      let response: Response;
+      try {
+        response = await this.fetchImpl(url.toString(), {
+          method: options.method ?? "GET",
+          headers,
+          body: bodyString,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
 
       if (response.ok) {
         if (response.status === 204) return undefined as T;
@@ -179,10 +205,12 @@ export class PinterestV5Client {
       }
 
       const retryable = response.status === 429 || response.status >= 500;
-      if (retryable && attempt < this.maxRetries) {
-        const retryAfter = parseRetryAfterMs(response.headers.get("retry-after"));
-        const backoff = Math.min(1000 * 2 ** (attempt - 1), 8000);
-        await sleep(retryAfter ?? backoff);
+      const retryAfter = parseRetryAfterMs(response.headers.get("retry-after"));
+      const backoff = Math.min(1000 * 2 ** (attempt - 1), 8000);
+      const delayMs = retryAfter ?? backoff;
+      if (retryable && attempt < this.maxRetries && sleptMs + delayMs <= MAX_TOTAL_RETRY_SLEEP_MS) {
+        sleptMs += delayMs;
+        await sleep(delayMs);
         continue;
       }
 
@@ -193,7 +221,7 @@ export class PinterestV5Client {
       } catch {
         // leave raw text
       }
-      throw new PinterestApiError(response.status, endpoint, parsed);
+      throw new PinterestApiError(response.status, endpoint, parsed, token);
     }
 
     throw new Error(`Unreachable retry loop end on ${endpoint}`);
@@ -256,7 +284,11 @@ export class PinterestV5Client {
     options: { slug?: string; limit?: number } = {},
   ): Promise<NormalizedCollection> {
     const board = await this.getBoard(boardId);
-    const pageSize = Math.min(250, Math.max(1, options.limit ?? 25));
+    const rawLimit =
+      typeof options.limit === "number" && Number.isFinite(options.limit)
+        ? Math.floor(options.limit)
+        : 25;
+    const pageSize = Math.min(250, Math.max(1, rawLimit));
     const pinsResp = await this.listBoardPins(boardId, { page_size: pageSize });
 
     const pins: NormalizedPin[] = [];

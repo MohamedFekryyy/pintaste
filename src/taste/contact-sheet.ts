@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import type { FetchImpl, NormalizedPin } from "../types.js";
@@ -29,11 +29,30 @@ export interface ContactSheetResult {
   downloaded: DownloadedPinImage[];
 }
 
+const ALLOWED_IMAGE_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:pinimg\.com|pinterest\.com)$/i;
+
+function isAllowedImageUrl(rawUrl: string, strictPinterestHost: boolean): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (strictPinterestHost) {
+    return parsed.protocol === "https:" && ALLOWED_IMAGE_HOST_RE.test(parsed.hostname);
+  }
+  return parsed.protocol === "https:" || parsed.protocol === "http:";
+}
+
 async function fetchImageBuffer(
   url: string,
   fetchImpl: FetchImpl,
+  strictPinterestHost: boolean,
   timeoutMs = 12_000,
 ): Promise<Buffer | null> {
+  if (!isAllowedImageUrl(url, strictPinterestHost)) {
+    return null;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -45,6 +64,9 @@ async function fetchImageBuffer(
       },
     });
     if (!res.ok) return null;
+    if (res.url && !isAllowedImageUrl(res.url, strictPinterestHost)) {
+      return null;
+    }
     const arr = await res.arrayBuffer();
     if (arr.byteLength < 64) return null;
     return Buffer.from(arr);
@@ -63,16 +85,29 @@ function makeIndexBadgeSvg(label: string): Buffer {
   return Buffer.from(svg, "utf8");
 }
 
+interface WorkerCandidate {
+  pin: NormalizedPin;
+  buffer: Buffer;
+  tile: Buffer;
+}
+
 export async function downloadAndStitchContactSheet(
   pins: NormalizedPin[],
   options: ContactSheetOptions = {},
 ): Promise<ContactSheetResult> {
-  const limit = Math.min(25, Math.max(1, options.limit ?? 16));
+  const rawLimit =
+    typeof options.limit === "number" && Number.isFinite(options.limit)
+      ? Math.floor(options.limit)
+      : 16;
+  const limit = Math.min(25, Math.max(1, rawLimit));
   const selected = pins.slice(0, limit);
+  const strictPinterestHost = !options.fetchImpl;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const cellSize = options.cellSize ?? 360;
+  const gap = options.gap ?? 16;
 
   const concurrency = 5;
-  const results: Array<DownloadedPinImage | null> = new Array(selected.length).fill(null);
+  const candidates: Array<WorkerCandidate | null> = new Array(selected.length).fill(null);
 
   let cursor = 0;
   async function worker(): Promise<void> {
@@ -81,33 +116,48 @@ export async function downloadAndStitchContactSheet(
       const pin = selected[idx];
       let buf = options.preloadedBuffers?.get(pin.id) ?? null;
       if (!buf) {
-        buf = await fetchImageBuffer(pin.imageUrl, fetchImpl);
+        buf = await fetchImageBuffer(pin.imageUrl, fetchImpl, strictPinterestHost);
         if (!buf && pin.thumbUrl && pin.thumbUrl !== pin.imageUrl) {
-          buf = await fetchImageBuffer(pin.thumbUrl, fetchImpl);
+          buf = await fetchImageBuffer(pin.thumbUrl, fetchImpl, strictPinterestHost);
         }
       }
       if (!buf) continue;
-      // Normalize/validate image buffer with sharp so broken images are skipped early
+      // Fully decode/render tile here so truncated or corrupt images are skipped cleanly
       try {
-        await sharp(buf).metadata();
+        const tile = await sharp(buf)
+          .rotate()
+          .resize(cellSize, cellSize, { fit: "cover", position: "centre" })
+          .toBuffer();
+        candidates[idx] = { pin, buffer: buf, tile };
       } catch {
         continue;
       }
-      const num = String(idx + 1).padStart(2, "0");
-      const filename = `${num}-${toSafeSlug(pin.id).slice(0, 24)}.jpg`;
-      results[idx] = { pin, index: idx + 1, buffer: buf, filename };
     }
   }
 
   await Promise.all(Array.from({ length: Math.min(concurrency, selected.length) }, () => worker()));
 
-  const downloaded = results.filter((r): r is DownloadedPinImage => r !== null);
-  if (downloaded.length === 0) {
+  const valid = candidates.filter((r): r is WorkerCandidate => r !== null);
+  if (valid.length === 0) {
     throw new Error("Failed to download any valid pin images to build the moodboard contact sheet.");
   }
 
+  // Assign dense sequential indices AFTER filtering so badge 01 on source.jpg always matches .pins/01-*.jpg
+  const downloaded: DownloadedPinImage[] = valid.map((item, i) => {
+    const num = String(i + 1).padStart(2, "0");
+    const filename = `${num}-${toSafeSlug(item.pin.id).slice(0, 24)}.jpg`;
+    return { pin: item.pin, index: i + 1, buffer: item.buffer, filename };
+  });
+
   if (options.pinsDir) {
     mkdirSync(options.pinsDir, { recursive: true });
+    if (existsSync(options.pinsDir)) {
+      for (const existingFile of readdirSync(options.pinsDir)) {
+        if (existingFile.endsWith(".jpg")) {
+          rmSync(join(options.pinsDir, existingFile), { force: true });
+        }
+      }
+    }
     for (const item of downloaded) {
       try {
         const normalized = await sharp(item.buffer)
@@ -124,29 +174,22 @@ export async function downloadAndStitchContactSheet(
 
   const cols = options.cols ?? Math.min(4, downloaded.length);
   const rows = Math.ceil(downloaded.length / cols);
-  const cellSize = options.cellSize ?? 360;
-  const gap = options.gap ?? 16;
 
   const width = cols * cellSize + (cols + 1) * gap;
   const height = rows * cellSize + (rows + 1) * gap;
 
   const composites: sharp.OverlayOptions[] = [];
-  for (let i = 0; i < downloaded.length; i++) {
-    const item = downloaded[i];
+  for (let i = 0; i < valid.length; i++) {
+    const item = valid[i];
     const col = i % cols;
     const row = Math.floor(i / cols);
     const left = gap + col * (cellSize + gap);
     const top = gap + row * (cellSize + gap);
 
-    const tile = await sharp(item.buffer)
-      .rotate()
-      .resize(cellSize, cellSize, { fit: "cover", position: "centre" })
-      .toBuffer();
-
     const label = String(i + 1).padStart(2, "0");
     const badge = makeIndexBadgeSvg(label);
 
-    composites.push({ input: tile, left, top });
+    composites.push({ input: item.tile, left, top });
     composites.push({ input: badge, left: left + 10, top: top + 10 });
   }
 

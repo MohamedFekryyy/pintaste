@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import type { Server } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import express, { type Express, type Request, type Response } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { createAuthRouter } from "../auth/router.js";
 import { TokenCipher, resolveAuthSecret } from "../auth/tokens.js";
 import { loadConfig, type PintasteConfig } from "../config.js";
@@ -120,6 +120,27 @@ export function createHttpApp(
   };
   app.get("/mcp", methodNotAllowed);
   app.delete("/mcp", methodNotAllowed);
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const e = err as { status?: number; statusCode?: number; type?: string; message?: string };
+    const status =
+      typeof e.status === "number"
+        ? e.status
+        : typeof e.statusCode === "number"
+          ? e.statusCode
+          : e.type === "entity.too.large"
+            ? 413
+            : 400;
+    const safeMessage =
+      status === 413
+        ? "Request entity too large"
+        : status === 400
+          ? "Invalid request body"
+          : "Internal server error";
+    if (!res.headersSent) {
+      res.status(status).json({ error: e.type || "request_error", message: safeMessage });
+    }
+  });
 
   return { app, config, cipher, ephemeral };
 }

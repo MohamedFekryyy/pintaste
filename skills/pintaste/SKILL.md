@@ -48,12 +48,12 @@ Choose whichever interface your agent runtime supports (both share the exact sam
 ## Part B — Refining a Starter Canvas With `extract-taste`
 
 When `pintaste sync` or `pintaste link` runs, it generates:
-- `taste/<slug>/source.jpg` — a numbered (`01`..`16`) stitched contact sheet of the collection's pins
+- `taste/<slug>/source.jpg` — a numbered (`01`..`25`) stitched contact sheet of the collection's pins
 - `taste/<slug>/.pins/` — full-res individual pins (both gitignored via `.gitignore`)
-- `taste/<slug>/digest.json` — measured OKLCH/hex palette shares, polarity, warmth, and aspect profile
-- `taste/<slug>/index.html` + `canvas.js` — a starter canvas pre-seeded with `Source` and `Palette`
+- `taste/<slug>/digest.json` — measured OKLCH/hex palette shares, polarity, warmth, VisualSignals, SynthesizedDesignSystem, and aspect profile
+- `taste/<slug>/index.html` + `canvas.js` — an 8-piece starter canvas (`Source`, `Palette`, `Fonts`, `Type scale`, `Signature`, `Surfaces`, `Controls`, `Application`) derived deterministically from the pins
 
-If `taste/<slug>/index.html` is still marked `Status: starter`, refine it into a full `extract-taste` canvas:
+If `taste/<slug>/index.html` is still marked `Status: starter`, refine and upgrade those starter pieces into a bespoke `extract-taste` canvas:
 
 ### 1. Measure
 - View `taste/<slug>/source.jpg` (or call `taste_get_moodboard`) and read `taste/<slug>/digest.json`.
@@ -71,8 +71,8 @@ If `taste/<slug>/index.html` is still marked `Status: starter`, refine it into a
   - `Swaps:` open-licence font substitutions and why.
   - `Avoid:` explicit anti-patterns that break this board's taste.
 
-### 3. Build 6–14 Real-Code `<template>` Pieces
-Keep the existing `Source` piece (the one and only place `source.jpg` appears) and `Palette` piece, then add medium-appropriate `<template id="..." data-name="..." data-w="...">` pieces (200–720 wide; `Signature` / `Layout` up to 960):
+### 3. Replace & Refine the 6–14 Real-Code `<template>` Pieces
+Keep the existing `Source` piece (the one and only place `source.jpg` appears) and `Palette` piece (updating shares/roles if visual inspection refines them), then replace the auto-generated `Fonts`, `Type scale`, `Signature`, element/surface/control pieces, and `Application` with bespoke `<template id="..." data-name="..." data-w="...">` pieces (200–720 wide; `Signature` / `Layout` up to 960; avoid duplicating existing IDs):
 1. **`Fonts · ...`** — real specimen (`Aa`, alphabet, digits, weights in use) set in the face via Google Fonts `<link>` in `<head>`.
 2. **`Type scale · ...`** — every text style in use, largest first, labelled `role · weight · size/line · tracking`.
 3. **`Signature · ...`** — the unmistakable visual moment of the board rebuilt in real CSS/SVG/Canvas (no placeholder grey boxes, no copied source photos).

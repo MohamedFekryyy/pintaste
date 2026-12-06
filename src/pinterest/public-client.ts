@@ -261,6 +261,22 @@ export interface PublicFetchOptions {
   slug?: string;
 }
 
+const FETCH_TIMEOUT_MS = 15_000;
+
+async function fetchWithTimeout(
+  url: string,
+  headers: Record<string, string>,
+  fetchImpl: FetchImpl,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetchImpl(url, { headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchPublicPinterestCollection(
   target: Exclude<ParsedPinterestTarget, { kind: "v5-board" }>,
   options: PublicFetchOptions = {},
@@ -282,12 +298,12 @@ export async function fetchPublicPinterestCollection(
   let htmlErr: unknown;
   let rssErr: unknown;
   const [htmlRes, rssRes] = await Promise.all([
-    fetchImpl(target.canonicalUrl, { headers }).catch((err: unknown) => {
+    fetchWithTimeout(target.canonicalUrl, headers, fetchImpl).catch((err: unknown) => {
       htmlErr = err;
       return null;
     }),
     rssUrl
-      ? fetchImpl(rssUrl, { headers }).catch((err: unknown) => {
+      ? fetchWithTimeout(rssUrl, headers, fetchImpl).catch((err: unknown) => {
           rssErr = err;
           return null;
         })

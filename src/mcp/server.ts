@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { SubscribeRequestSchema, UnsubscribeRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { PintasteConfig } from "../config.js";
+import { defaultSlugForTarget, isPinterestInput, parsePinterestInputSync } from "../pinterest/url.js";
 import { PinterestApiError, PinterestV5Client, v5ErrorHint } from "../pinterest/v5-client.js";
 import { ASSETS_EXTRACT_TASTE_DIR } from "../taste/canvas.js";
 import { exportTasteTokens } from "../taste/export.js";
@@ -22,7 +23,13 @@ import { syncPinterestSource } from "../taste/sync.js";
 const execFileAsync = promisify(execFile);
 
 export const MCP_SERVER_NAME = "pintaste-mcp";
-export const MCP_SERVER_VERSION = "0.3.0";
+export const MCP_SERVER_VERSION = "0.3.1";
+
+const subscribedUrisByServer = new WeakMap<McpServer, Set<string>>();
+
+export function getSubscribedResourceUris(server: McpServer): Set<string> {
+  return subscribedUrisByServer.get(server) ?? new Set<string>();
+}
 
 const SERVER_INSTRUCTIONS = `Designer taste server for Pinterest profiles and collections, paired with extract-taste live-code canvases.
 
@@ -34,7 +41,7 @@ Zero-setup & live sync:
 Visual inspection:
 - Call taste_get_moodboard to view the stitched numbered contact sheet (source.jpg) as an image block.
 - Call taste_get_collection to inspect the extracted palette, polarity, :root CSS tokens, header rules, and canvas pieces.
-- If a collection's canvas status is 'starter', run the extract-board-taste prompt to build out Fonts, Type scale, Signature, elements, and Application pieces in taste/<slug>/index.html, then verify with taste_check_canvas.
+- First sync generates a starter 8-piece canvas (Source, Palette, Fonts, Type scale, Signature, Surfaces, Controls, Application). If a collection's canvas status is 'starter', run the extract-board-taste prompt to replace/refine those pieces in index.html using bespoke CSS/SVG craft, then verify with taste_check_canvas.
 
 Generated textures & imagery:
 - If your agent runtime has an image-generation tool, feel free to generate original textures (plaster, concrete, paper grain, brushed metal, fabric), material finishes, atmospheric light backdrops, or original hero visuals matching the board's palette, polarity, warmth, and rules whenever CSS/SVG alone falls short. Never copy or reuse original Pinterest source photos.
@@ -91,8 +98,26 @@ export function buildTasteMcpServer(
 
   const server = new McpServer(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
-    { instructions: SERVER_INSTRUCTIONS },
+    {
+      instructions: SERVER_INSTRUCTIONS,
+      capabilities: {
+        resources: { subscribe: true, listChanged: true },
+        tools: { listChanged: true },
+        prompts: { listChanged: true },
+      },
+    },
   );
+
+  const subscribedUris = new Set<string>();
+  subscribedUrisByServer.set(server, subscribedUris);
+  server.server.setRequestHandler(SubscribeRequestSchema, async (req) => {
+    subscribedUris.add(req.params.uri);
+    return {};
+  });
+  server.server.setRequestHandler(UnsubscribeRequestSchema, async (req) => {
+    subscribedUris.delete(req.params.uri);
+    return {};
+  });
 
   // 1. taste_sync_source
   server.registerTool(
@@ -208,7 +233,7 @@ export function buildTasteMcpServer(
           .optional()
           .describe("Include full pin metadata array (defaults to true)."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     async ({ slug, project_dir, refresh, include_pins }) =>
       runSafe(async () => {
@@ -250,7 +275,7 @@ export function buildTasteMcpServer(
         project_dir: z.string().optional().describe("Optional project directory."),
         refresh: refreshSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     async ({ slug, project_dir, refresh }) =>
       runSafe(async () => {
@@ -302,7 +327,7 @@ export function buildTasteMcpServer(
         project_dir: z.string().optional().describe("Optional project directory."),
         refresh: refreshSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     async ({ project_dir, refresh }) =>
       runSafe(async () => {
@@ -349,22 +374,24 @@ export function buildTasteMcpServer(
         project_dir: z.string().optional(),
         refresh: refreshSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     async ({ query, slug, limit, project_dir, refresh }) =>
       runSafe(async () => {
         const targetDir = project_dir ?? defaultProjectDir;
+        let resolvedSlug = slug;
         if (slug) {
-          await ensureFreshCollection(slug, {
+          const fresh = await ensureFreshCollection(slug, {
             config,
             projectDir: targetDir,
             refresh: refresh ?? "auto",
             accessToken: activeToken,
           });
+          resolvedSlug = fresh.slug;
         }
         const listing = listAllSyncedCollections(config.pintasteHome, targetDir);
-        const targets = slug
-          ? listing.collections.filter((c) => c.slug === slug || c.sourceUrl === slug)
+        const targets = resolvedSlug
+          ? listing.collections.filter((c) => c.slug === resolvedSlug)
           : listing.collections;
 
         const q = query?.trim().toLowerCase() ?? "";
@@ -418,6 +445,12 @@ export function buildTasteMcpServer(
           return okJson({ bound: existing.slug, projectDir: targetDir, binding });
         }
 
+        if (!isPinterestInput(source_or_slug)) {
+          return failText(
+            `Collection "${source_or_slug}" not found. Pass a Pinterest URL/@handle or run taste_list_collections.`,
+          );
+        }
+
         const synced = await syncPinterestSource(source_or_slug, {
           config,
           limit,
@@ -459,24 +492,31 @@ export function buildTasteMcpServer(
           return failText(`Canvas index.html not found for "${resolvedSlug}".`);
         }
         const measureScript = join(ASSETS_EXTRACT_TASTE_DIR, "measure.mjs");
-        const tmp = mkdtempSync(join(tmpdir(), "pintaste-check-"));
+        const checkDir = join(resolved.tasteDir, ".check");
+        rmSync(checkDir, { recursive: true, force: true });
+        mkdirSync(checkDir, { recursive: true });
         try {
           const { stdout, stderr } = await execFileAsync(
             process.execPath,
-            [measureScript, "check", resolved.canvasPath, tmp],
+            [measureScript, "check", resolved.canvasPath, checkDir],
             { timeout: 60_000 },
           );
-          return okJson({ ok: true, canvasPath: resolved.canvasPath, output: stdout, stderr });
+          return okJson({
+            ok: true,
+            canvasPath: resolved.canvasPath,
+            screenshotsDir: checkDir,
+            output: stdout,
+            stderr,
+          });
         } catch (err) {
           const e = err as { stdout?: string; stderr?: string; message?: string };
           return okJson({
             ok: false,
             canvasPath: resolved.canvasPath,
+            screenshotsDir: checkDir,
             output: e.stdout ?? "",
             stderr: e.stderr ?? e.message ?? String(err),
           });
-        } finally {
-          rmSync(tmp, { recursive: true, force: true });
         }
       }),
   );
@@ -499,7 +539,7 @@ export function buildTasteMcpServer(
         project_dir: z.string().optional(),
         refresh: refreshSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     async ({ slug, format, project_dir, refresh }) =>
       runSafe(async () => {
@@ -617,20 +657,30 @@ export function buildTasteMcpServer(
         slug: z.string().describe("Synced collection slug or Pinterest URL."),
       },
     },
-    async ({ slug }) => ({
-      messages: [
-        {
-          role: "user",
-          content: {
-            type: "text",
-            text: `Extract and refine the taste canvas for "${slug}":
-1. Call taste_get_moodboard (slug: "${slug}") to visually inspect the numbered contact sheet, and taste_get_collection (slug: "${slug}") to read digest.json and the starter canvas.
-2. Follow the extract-taste workflow: refine taste/${slug}/index.html with role-named :root tokens, a crisp Feels/Rules/Swaps/Avoid header (3-6 one-line rules with concrete numbers), and 6-14 real-code <template> pieces (keep Source and Palette, add Fonts, Type scale, Signature, medium-native elements/marks, and an original Application piece). If you have an image-generation tool, you may also generate original textures, grain, or material assets matching the palette and lighting (never copy source photos).
-3. Validate with taste_check_canvas (slug: "${slug}") and fix any errors or warnings.`,
+    async ({ slug }) => {
+      let resolvedSlug = slug;
+      if (isPinterestInput(slug)) {
+        try {
+          resolvedSlug = defaultSlugForTarget(parsePinterestInputSync(slug));
+        } catch {
+          // keep fallback below
+        }
+      }
+      return {
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Extract and refine the taste canvas for "${slug}":
+1. Call taste_get_moodboard (slug: "${slug}") to visually inspect the numbered contact sheet, and taste_get_collection (slug: "${slug}") to read digest.json, the returned tasteDir, and the 8 starter canvas pieces.
+2. Follow the extract-taste workflow: refine \`index.html\` inside the \`tasteDir\` returned by taste_get_collection (typically \`taste/${resolvedSlug}/index.html\`) with role-named :root tokens, a crisp Feels/Rules/Swaps/Avoid header (3-6 one-line rules with concrete numbers, removing \`Status: starter\`), and 6-14 real-code <template> pieces (keep Source and Palette, and craft refined Fonts, Type scale, Signature, medium-native elements/marks, Controls, and an original Application piece). If you have an image-generation tool, you may also generate original textures, grain, or material assets matching the palette and lighting (never copy source photos).
+3. Validate with taste_check_canvas (slug: "${resolvedSlug}") and fix any errors or warnings.`,
+            },
           },
-        },
-      ],
-    }),
+        ],
+      };
+    },
   );
 
   server.registerPrompt(

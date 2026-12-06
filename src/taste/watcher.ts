@@ -3,7 +3,7 @@ import type { FetchImpl, LiveSyncStatus, VisualDigest } from "../types.js";
 import { ensureFreshCollection } from "./live.js";
 import { listAllSyncedCollections } from "./store.js";
 
-export interface WatcherUpdateEvent {
+interface WatcherUpdateEvent {
   slug: string;
   tasteDir: string;
   liveStatus: LiveSyncStatus;
@@ -64,6 +64,7 @@ export function startCollectionWatcher(options: CollectionWatcherOptions): Colle
             fetchImpl: options.fetchImpl,
             preloadedBuffers: options.preloadedBuffers,
           });
+          if (stopped) break;
           if (result.liveStatus.changed && options.onUpdate) {
             await options.onUpdate({
               slug: result.slug,

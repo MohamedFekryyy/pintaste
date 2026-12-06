@@ -11,9 +11,10 @@
 | `index.html` | Yes | Self-contained canvas: `:root` CSS custom properties, `TASTE` header comment, and `<template>` pieces |
 | `canvas.js` | Yes | Interactive pan/zoom/`?solo=<id>` Shadow DOM canvas viewer (vendored MIT) |
 | `digest.json` | Yes | Measured OKLCH & hex swatches, polarity, warmth, aspect profile, pin metadata, `pinSignature`, `lastCheckedAt` |
-| `.gitignore` | Yes | Excludes `source.*` and `.pins/` so reference imagery stays local |
+| `.gitignore` | Yes | Excludes `source.*`, `.pins/`, and `.check/` so reference imagery stays local |
 | `source.jpg` | No | Stitched 4×N numbered moodboard (`01`..`25`) used for visual inspection |
 | `.pins/` | No | High-res individual pins (`01-<id>.jpg`) for `pintaste measure crop/pick` |
+| `.check/` | No | Solo renders created by MCP `taste_check_canvas` |
 
 ---
 
@@ -21,7 +22,7 @@
 
 `parseTasteCanvas()` (`src/taste/canvas.ts`) inspects `taste/<slug>/index.html` and classifies it as:
 - **`starter`**: Created automatically by `pintaste sync` or `pintaste link`. Contains `Status: starter`, WCAG-contrasted `:root` tokens, Google Fonts pairing, measured `VisualSignals` (edge density, grid linearity, negative space, contrast spread, texture), and **8 live pieces** (`source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, `application`) — or a waiting placeholder if the board has 0 pins. On live re-syncs, starter canvases update automatically.
-- **`refined`**: Once a designer or agent removes `Status: starter` (manually or via `pintaste refine`) and customizes the `<template>` pieces, `pintaste` marks it `refined`.
+- **`refined`**: Once a designer or agent removes `Status: starter` (manually or via `pintaste refine`) on a canvas containing `<template>` pieces, `pintaste` marks it `refined`.
   - **Refined canvas protection:** Adding pins on Pinterest updates `source.jpg` and `digest.json` **without overwriting your refined `index.html`** (unless `--force` is passed). Instead, `liveStatus.canvasDriftNote` alerts the agent that new pins arrived or the palette shifted.
 
 ---

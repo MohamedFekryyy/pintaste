@@ -31,7 +31,11 @@ jobs:
           files: pintaste-*.tgz
 
       - name: Publish to npm (if NPM_TOKEN is configured)
-        if: env.NPM_TOKEN != ''
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --provenance --access public
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            npm publish --provenance --access public
+          else
+            echo "NPM_TOKEN not set; skipping npm publish."
+          fi

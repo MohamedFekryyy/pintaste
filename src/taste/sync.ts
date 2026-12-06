@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { PintasteConfig } from "../config.js";
 import { fetchPinterestSource } from "../pinterest/source.js";
@@ -7,6 +8,11 @@ import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
 import { downloadAndStitchContactSheet } from "./contact-sheet.js";
 import { registerCollectionGlobally, upsertProjectBinding } from "./store.js";
+
+function normalizePositiveLimit(raw: number | undefined, fallback = 16): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  return Math.min(25, Math.max(1, Math.floor(raw)));
+}
 
 export function computePinSignature(pins: NormalizedPin[]): string {
   if (pins.length === 0) return "empty";
@@ -89,13 +95,21 @@ export async function syncPinterestSource(
   let sheetBuffer: Buffer | undefined;
   let sheetWidth: number | undefined;
   let sheetHeight: number | undefined;
+  const effectiveLimit = normalizePositiveLimit(options.limit, 16);
 
   if (collection.pins.length === 0) {
     digest = makeEmptyVisualDigest(collection);
+    digest.sampleLimit = effectiveLimit;
     digest.lastCheckedAt = checkedAt;
+    if (existsSync(join(tasteDir, "source.jpg"))) {
+      rmSync(join(tasteDir, "source.jpg"), { force: true });
+    }
+    if (existsSync(pinsDir)) {
+      rmSync(pinsDir, { recursive: true, force: true });
+    }
   } else {
     const sheet = await downloadAndStitchContactSheet(collection.pins, {
-      limit: options.limit ?? 16,
+      limit: effectiveLimit,
       fetchImpl: options.fetchImpl,
       preloadedBuffers: options.preloadedBuffers,
       pinsDir,
@@ -104,8 +118,9 @@ export async function syncPinterestSource(
     sheetWidth = sheet.width;
     sheetHeight = sheet.height;
     digest = await analyzeCollectionVisuals(collection, sheet.downloaded);
+    digest.sampleLimit = effectiveLimit;
     digest.lastCheckedAt = checkedAt;
-    digest.pinSignature = computePinSignature(collection.pins.slice(0, options.limit ?? 16));
+    digest.pinSignature = computePinSignature(collection.pins.slice(0, effectiveLimit));
   }
 
   const existingCanvas = parseTasteCanvas(join(tasteDir, "index.html"));

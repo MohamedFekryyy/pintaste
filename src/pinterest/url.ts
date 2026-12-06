@@ -12,7 +12,7 @@ export type ParsedPinterestTarget =
     }
   | { kind: "v5-board"; boardId: string; canonicalUrl: string };
 
-const PINTEREST_HOST_RE = /^(?:[a-z]{2,3}\.)?pinterest\.(?:com|co\.[a-z]{2}|[a-z]{2,3})$/i;
+const PINTEREST_HOST_RE = /^(?:[a-z]{2,3}\.)?pinterest\.(?:com(?:\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2,3})$/i;
 const RESERVED_SEGMENTS = new Set([
   "pin",
   "ideas",
@@ -27,19 +27,40 @@ const RESERVED_SEGMENTS = new Set([
   "oauth",
 ]);
 
-/** Sanitizes an arbitrary string into a safe path-segment slug ([a-z0-9-]+). */
+/** Sanitizes an arbitrary string into a safe path-segment slug ([a-z0-9-], max 80 chars). */
 export function toSafeSlug(value: string): string {
   const cleaned = value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/g, "");
   return cleaned || "collection";
 }
 
-function cleanSegment(seg: string): string {
-  return decodeURIComponent(seg).replace(/\.rss$/i, "").trim();
+function cleanSegment(seg: string, rawInput: string): string {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(seg);
+  } catch {
+    throw new Error(
+      `Invalid Pinterest URL "${rawInput}": malformed percent-encoding in path segment.`,
+    );
+  }
+  return decoded.replace(/\.rss$/i, "").trim();
+}
+
+function assertSafeSegment(seg: string, rawInput: string): void {
+  if (
+    !seg ||
+    seg === "." ||
+    seg === ".." ||
+    /[<>"'\\\x00-\x1f\x7f]/.test(seg)
+  ) {
+    throw new Error(`Invalid Pinterest URL or path segment in "${rawInput}".`);
+  }
 }
 
 export function parsePinterestInputSync(rawInput: string): ParsedPinterestTarget {
@@ -62,10 +83,13 @@ export function parsePinterestInputSync(rawInput: string): ParsedPinterestTarget
 
   if (/^@[a-zA-Z0-9._-]+$/.test(input)) {
     const username = input.slice(1);
+    if (username === "." || username === ".." || username.includes("..")) {
+      throw new Error(`Invalid Pinterest handle: "${rawInput}".`);
+    }
     return {
       kind: "profile",
       username,
-      canonicalUrl: `https://www.pinterest.com/${username}/`,
+      canonicalUrl: `https://www.pinterest.com/${encodeURIComponent(username)}/`,
     };
   }
 
@@ -79,6 +103,13 @@ export function parsePinterestInputSync(rawInput: string): ParsedPinterestTarget
     );
   }
 
+  if (parsedUrl.username || parsedUrl.password) {
+    throw new Error(`Invalid Pinterest URL "${rawInput}": userinfo is not allowed.`);
+  }
+  if (parsedUrl.port && parsedUrl.port !== "443" && parsedUrl.port !== "80") {
+    throw new Error(`Invalid Pinterest URL "${rawInput}": non-standard ports are not allowed.`);
+  }
+
   const host = parsedUrl.hostname.replace(/^www\./i, "").toLowerCase();
   if (!PINTEREST_HOST_RE.test(host)) {
     throw new Error(
@@ -88,11 +119,15 @@ export function parsePinterestInputSync(rawInput: string): ParsedPinterestTarget
 
   const segments = parsedUrl.pathname
     .split("/")
-    .map((s) => cleanSegment(s))
+    .map((s) => cleanSegment(s, rawInput))
     .filter(Boolean);
 
   if (segments.length === 0) {
     throw new Error(`Pinterest URL "${rawInput}" does not specify a username or board.`);
+  }
+
+  for (const seg of segments.slice(0, 3)) {
+    assertSafeSegment(seg, rawInput);
   }
 
   const firstLower = segments[0].toLowerCase();
@@ -103,31 +138,34 @@ export function parsePinterestInputSync(rawInput: string): ParsedPinterestTarget
   }
 
   const username = segments[0];
+  const uEnc = encodeURIComponent(username);
   if (segments.length === 1 || (segments.length === 2 && segments[1].toLowerCase() === "feed")) {
     return {
       kind: "profile",
       username,
-      canonicalUrl: `https://www.pinterest.com/${username}/`,
+      canonicalUrl: `https://www.pinterest.com/${uEnc}/`,
     };
   }
 
   const boardSlug = segments[1];
+  const bEnc = encodeURIComponent(boardSlug);
   if (segments.length === 2) {
     return {
       kind: "board",
       username,
       boardSlug,
-      canonicalUrl: `https://www.pinterest.com/${username}/${boardSlug}/`,
+      canonicalUrl: `https://www.pinterest.com/${uEnc}/${bEnc}/`,
     };
   }
 
   const sectionSlug = segments[2];
+  const sEnc = encodeURIComponent(sectionSlug);
   return {
     kind: "section",
     username,
     boardSlug,
     sectionSlug,
-    canonicalUrl: `https://www.pinterest.com/${username}/${boardSlug}/${sectionSlug}/`,
+    canonicalUrl: `https://www.pinterest.com/${uEnc}/${bEnc}/${sEnc}/`,
   };
 }
 
@@ -137,9 +175,16 @@ export async function resolvePinterestInput(
 ): Promise<ParsedPinterestTarget> {
   const trimmed = rawInput.trim();
   if (/^(?:https?:\/\/)?(?:www\.)?pin\.it\//i.test(trimmed)) {
-    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-    const res = await fetchImpl(withScheme, { redirect: "follow" });
-    return parsePinterestInputSync(res.url);
+    const withScheme = trimmed.replace(/^http:\/\//i, "https://");
+    const targetUrl = /^https:\/\//i.test(withScheme) ? withScheme : `https://${withScheme}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetchImpl(targetUrl, { redirect: "follow", signal: controller.signal });
+      return parsePinterestInputSync(res.url);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   return parsePinterestInputSync(trimmed);
 }

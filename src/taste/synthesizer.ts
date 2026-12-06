@@ -67,6 +67,25 @@ function pickGroundAndInk(
     ground = mixHex(groundCandidate, "#faf9f7", 0.72);
   }
 
+  // Guarantee at least one extreme anchor achieves >= 4.5:1 WCAG AA contrast against ground
+  const bestAnchorFor = (g: string): string =>
+    contrastRatio("#0f1010", g) >= contrastRatio("#f5f5f3", g) ? "#0f1010" : "#f5f5f3";
+  if (contrastRatio(bestAnchorFor(ground), ground) < 4.5) {
+    const nudgeTarget = isDark ? "#101113" : "#faf9f7";
+    let step = 0.15;
+    while (step <= 1) {
+      const candidate = mixHex(ground, nudgeTarget, step);
+      if (contrastRatio(bestAnchorFor(candidate), candidate) >= 4.8) {
+        ground = candidate;
+        break;
+      }
+      step += 0.15;
+    }
+    if (contrastRatio(bestAnchorFor(ground), ground) < 4.5) {
+      ground = nudgeTarget;
+    }
+  }
+
   const surfaceCandidate = palette.find((s) => s.roleHint === "surface")?.hex;
   const surface =
     surfaceCandidate && contrastRatio(surfaceCandidate, ground) <= 2.2
@@ -82,7 +101,7 @@ function pickGroundAndInk(
   let ink = inkCandidates[0]?.hex ?? defaultInk;
   if (contrastRatio(ink, ground) < 4.5) {
     // Darken or lighten the best candidate until >= 4.5:1 WCAG AA
-    const anchor = relativeLuminance(ground) > 0.35 ? "#101110" : "#f4f4f2";
+    const anchor = bestAnchorFor(ground);
     let step = 0.25;
     while (step <= 1) {
       const candidate = mixHex(ink, anchor, step);
@@ -122,8 +141,8 @@ function selectFontPairing(
   swaps: string;
 } {
   const textCorpus = `${digest.name} ${digest.pins.map((p) => p.title).join(" ")}`.toLowerCase();
-  const isEditorial = /editorial|magazine|book|serif|print|poster|type|fashion/.test(textCorpus);
-  const isTech = /dev|terminal|code|dash|saas|app|system|interface|ui|web/.test(textCorpus);
+  const isEditorial = /\b(?:editorial|magazine|book|serif|print|poster|type|typography|fashion)\b/.test(textCorpus);
+  const isTech = /\b(?:dev|developer|terminal|code|coding|dash|dashboard|saas|app|system|interface|ui|web)\b/.test(textCorpus);
 
   if (isEditorial || (digest.warmth === "warm" && signals.geometryClass !== "architectural")) {
     return {
