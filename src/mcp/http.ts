@@ -1,12 +1,23 @@
 #!/usr/bin/env node
+import type { Server } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import express, { type Request, type Response } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import { createAuthRouter } from "../auth/router.js";
 import { TokenCipher, resolveAuthSecret } from "../auth/tokens.js";
 import { loadConfig, type PintasteConfig } from "../config.js";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION, buildTasteMcpServer } from "./server.js";
 
-export function startHttpServer(customConfig?: PintasteConfig): void {
+export interface HttpAppBundle {
+  app: Express;
+  config: PintasteConfig;
+  cipher: TokenCipher;
+  ephemeral: boolean;
+}
+
+export function createHttpApp(
+  customConfig?: PintasteConfig,
+  projectDir?: string,
+): HttpAppBundle {
   const config = customConfig ?? loadConfig();
   const { secret, ephemeral } = resolveAuthSecret(config.authSecret);
   const cipher = new TokenCipher(secret);
@@ -74,7 +85,7 @@ export function startHttpServer(customConfig?: PintasteConfig): void {
       return;
     }
 
-    const server = buildTasteMcpServer(config, { accessToken: token });
+    const server = buildTasteMcpServer(config, { accessToken: token, projectDir });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -110,7 +121,16 @@ export function startHttpServer(customConfig?: PintasteConfig): void {
   app.get("/mcp", methodNotAllowed);
   app.delete("/mcp", methodNotAllowed);
 
-  app.listen(config.port, () => {
+  return { app, config, cipher, ephemeral };
+}
+
+export function startHttpServer(
+  customConfig?: PintasteConfig,
+  options: { projectDir?: string; quiet?: boolean } = {},
+): Server {
+  const { app, config } = createHttpApp(customConfig, options.projectDir);
+  return app.listen(config.port, () => {
+    if (options.quiet) return;
     console.log(`${MCP_SERVER_NAME} v${MCP_SERVER_VERSION} listening on :${config.port}`);
     console.log(`  MCP endpoint: POST http://localhost:${config.port}/mcp`);
     console.log(`  Health check: GET  http://localhost:${config.port}/health`);

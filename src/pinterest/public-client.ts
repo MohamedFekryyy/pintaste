@@ -140,15 +140,43 @@ export function parsePinterestRss(xml: string): RssFeedResult {
 }
 
 export function parseInitialPropsFromHtml(html: string): InitialPropsPayload | null {
-  const match = html.match(
-    /<script[^>]*id=["']__PWS_INITIAL_PROPS__["'][^>]*>([\s\S]*?)<\/script>/i,
-  );
-  if (!match) return null;
-  try {
-    return JSON.parse(match[1]) as InitialPropsPayload;
-  } catch {
-    return null;
+  const openTag = html.match(/<script[^>]*id=["']__PWS_INITIAL_PROPS__["'][^>]*>/i);
+  if (!openTag || openTag.index === undefined) return null;
+  const startOffset = openTag.index + openTag[0].length;
+  const jsonStart = html.indexOf("{", startOffset);
+  if (jsonStart === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = jsonStart; i < html.length; i++) {
+    const ch = html[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      if (inString) escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        try {
+          return JSON.parse(html.slice(jsonStart, i + 1)) as InitialPropsPayload;
+        } catch {
+          return null;
+        }
+      }
+    }
   }
+  return null;
 }
 
 function extractDomain(url: string | undefined): string | undefined {
@@ -251,10 +279,26 @@ export async function fetchPublicPinterestCollection(
         ? `https://www.pinterest.com/${encodeURIComponent(target.username)}/${encodeURIComponent(target.boardSlug)}.rss`
         : null;
 
+  let htmlErr: unknown;
+  let rssErr: unknown;
   const [htmlRes, rssRes] = await Promise.all([
-    fetchImpl(target.canonicalUrl, { headers }).catch(() => null),
-    rssUrl ? fetchImpl(rssUrl, { headers }).catch(() => null) : Promise.resolve(null),
+    fetchImpl(target.canonicalUrl, { headers }).catch((err: unknown) => {
+      htmlErr = err;
+      return null;
+    }),
+    rssUrl
+      ? fetchImpl(rssUrl, { headers }).catch((err: unknown) => {
+          rssErr = err;
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
+
+  if (!htmlRes && !rssRes && (htmlErr || rssErr)) {
+    const err = htmlErr ?? rssErr;
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(`Network error fetching ${target.canonicalUrl}: ${msg}`);
+  }
 
   let htmlProps: InitialPropsPayload | null = null;
   let htmlStatus = 0;

@@ -24,7 +24,12 @@ function escapeHtml(value: string): string {
 }
 
 function safeCommentText(value: string): string {
-  return value.replace(/--/g, "—").replace(/\r?\n/g, " ").trim();
+  return value
+    .replace(/--/g, "—")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\r?\n/g, " ")
+    .trim();
 }
 
 function fallbackSignals(digest: VisualDigest): VisualSignals {

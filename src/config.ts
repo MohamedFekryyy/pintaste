@@ -29,8 +29,9 @@ function parseRetries(raw: string | undefined): number {
 }
 
 function parsePort(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === "") return 3000;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 && n < 65536 ? Math.floor(n) : 3000;
+  return Number.isFinite(n) && n >= 0 && n < 65536 ? Math.floor(n) : 3000;
 }
 
 function parseNonNegativeInt(raw: string | undefined, fallback: number): number {
