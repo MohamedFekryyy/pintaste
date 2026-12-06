@@ -1,0 +1,54 @@
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+
+export const PRODUCTION_BASE_URL = "https://api.pinterest.com/v5";
+export const SANDBOX_BASE_URL = "https://api-sandbox.pinterest.com/v5";
+
+export interface PintasteConfig {
+  accessToken?: string;
+  appId?: string;
+  appSecret?: string;
+  redirectUri?: string;
+  baseUrl: string;
+  maxRetries: number;
+  publicBaseUrl?: string;
+  authSecret?: string;
+  requireAuth: boolean;
+  port: number;
+  pintasteHome: string;
+}
+
+function parseRetries(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 ? Math.min(10, Math.floor(n)) : 3;
+}
+
+function parsePort(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 && n < 65536 ? Math.floor(n) : 3000;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig {
+  const sandbox = env.PINTEREST_SANDBOX === "1" || env.PINTEREST_SANDBOX === "true";
+  const baseUrl =
+    env.PINTEREST_API_BASE_URL?.trim() ||
+    (sandbox ? SANDBOX_BASE_URL : PRODUCTION_BASE_URL);
+
+  const homeDir = env.PINTASTE_HOME?.trim()
+    ? resolve(env.PINTASTE_HOME.trim())
+    : join(homedir(), ".pintaste");
+
+  return {
+    accessToken: env.PINTEREST_ACCESS_TOKEN?.trim() || undefined,
+    appId: env.PINTEREST_APP_ID?.trim() || undefined,
+    appSecret: env.PINTEREST_APP_SECRET?.trim() || undefined,
+    redirectUri: env.PINTEREST_REDIRECT_URI?.trim() || undefined,
+    baseUrl: baseUrl.replace(/\/+$/, ""),
+    maxRetries: parseRetries(env.PINTEREST_MAX_RETRIES),
+    publicBaseUrl: env.PUBLIC_BASE_URL?.trim()?.replace(/\/+$/, "") || undefined,
+    authSecret: env.MCP_AUTH_SECRET?.trim() || undefined,
+    requireAuth: env.REQUIRE_AUTH === "1" || env.REQUIRE_AUTH === "true",
+    port: parsePort(env.PORT),
+    pintasteHome: homeDir,
+  };
+}

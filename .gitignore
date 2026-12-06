@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+taste/*/source.*
+taste/*/.pins/
+.pintaste-cache/
+.DS_Store

@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import express, { type Request, type Response } from "express";
+import { createAuthRouter } from "../auth/router.js";
+import { TokenCipher, resolveAuthSecret } from "../auth/tokens.js";
+import { loadConfig, type PintasteConfig } from "../config.js";
+import { MCP_SERVER_NAME, MCP_SERVER_VERSION, buildTasteMcpServer } from "./server.js";
+
+export function startHttpServer(customConfig?: PintasteConfig): void {
+  const config = customConfig ?? loadConfig();
+  const { secret, ephemeral } = resolveAuthSecret(config.authSecret);
+  const cipher = new TokenCipher(secret);
+
+  function issuer(req: Request): string {
+    if (config.publicBaseUrl) return config.publicBaseUrl;
+    const proto = req.get("x-forwarded-proto")?.split(",")[0] ?? req.protocol;
+    return `${proto}://${req.get("host")}`;
+  }
+
+  function resolveToken(req: Request): { token?: string; rejected?: boolean } {
+    const explicit = req.header("x-pinterest-access-token")?.trim();
+    if (explicit) return { token: explicit };
+
+    const bearer = req.header("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+    if (bearer) {
+      const opened = cipher.open<{ access_token: string }>("access", bearer);
+      if (opened?.access_token) return { token: opened.access_token };
+      return { token: bearer };
+    }
+
+    if (config.accessToken) return { token: config.accessToken };
+    return config.requireAuth ? { rejected: true } : {};
+  }
+
+  const app = express();
+  app.set("trust proxy", true);
+  app.use(express.json({ limit: "12mb" }));
+  app.use(express.urlencoded({ extended: false }));
+
+  app.get("/health", (_req: Request, res: Response) => {
+    res.json({
+      status: "ok",
+      server: MCP_SERVER_NAME,
+      version: MCP_SERVER_VERSION,
+      public_mode_enabled: !config.requireAuth,
+      default_token_configured: Boolean(config.accessToken),
+      oauth_enabled: Boolean(config.appId && config.appSecret),
+      auth_secret_ephemeral: ephemeral,
+    });
+  });
+
+  app.use(createAuthRouter({ config, cipher, issuer }));
+
+  app.get("/", (_req: Request, res: Response) => {
+    res.redirect(config.appId && config.appSecret ? "/auth" : "/health");
+  });
+
+  app.post("/mcp", async (req: Request, res: Response) => {
+    const { token, rejected } = resolveToken(req);
+    if (rejected) {
+      res.set(
+        "WWW-Authenticate",
+        `Bearer resource_metadata="${issuer(req)}/.well-known/oauth-protected-resource"`,
+      );
+      res.status(401).json({
+        jsonrpc: "2.0",
+        error: {
+          code: -32001,
+          message:
+            "Authentication required. Connect via OAuth or pass Authorization: Bearer <pinterest_token>.",
+        },
+        id: null,
+      });
+      return;
+    }
+
+    const server = buildTasteMcpServer(config, { accessToken: token });
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+
+    res.on("close", () => {
+      void transport.close();
+      void server.close();
+    });
+
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (err) {
+      console.error("MCP HTTP error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({
+          jsonrpc: "2.0",
+          error: { code: -32603, message: "Internal server error" },
+          id: null,
+        });
+      }
+    }
+  });
+
+  const methodNotAllowed = (_req: Request, res: Response): void => {
+    res.status(405).json({
+      jsonrpc: "2.0",
+      error: { code: -32000, message: "This endpoint is stateless; use POST /mcp." },
+      id: null,
+    });
+  };
+  app.get("/mcp", methodNotAllowed);
+  app.delete("/mcp", methodNotAllowed);
+
+  app.listen(config.port, () => {
+    console.log(`${MCP_SERVER_NAME} v${MCP_SERVER_VERSION} listening on :${config.port}`);
+    console.log(`  MCP endpoint: POST http://localhost:${config.port}/mcp`);
+    console.log(`  Health check: GET  http://localhost:${config.port}/health`);
+    if (config.appId && config.appSecret) {
+      console.log(`  OAuth login:  GET  http://localhost:${config.port}/auth`);
+    }
+  });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startHttpServer();
+}

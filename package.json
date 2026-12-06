@@ -1,0 +1,51 @@
+{
+  "name": "pintaste",
+  "version": "0.1.0",
+  "description": "Agent-agnostic designer taste extraction and delivery from Pinterest profiles and collections — CLI, thin Taste MCP server, and portable SKILL.md with extract-taste.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "pintaste": "dist/cli.js",
+    "pintaste-mcp": "dist/mcp/stdio.js"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "dev": "tsc --watch",
+    "start:mcp": "node dist/mcp/stdio.js",
+    "start:http": "node dist/mcp/http.js",
+    "test": "npm run build && node --test test/*.test.js"
+  },
+  "keywords": [
+    "pinterest",
+    "taste",
+    "design",
+    "mcp",
+    "cli",
+    "agent-skills",
+    "extract-taste",
+    "moodboard"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "express": "^5.2.1",
+    "sharp": "^0.34.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}
