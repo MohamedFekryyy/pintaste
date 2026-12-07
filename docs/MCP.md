@@ -70,6 +70,7 @@ Fetches a Pinterest profile, board, section, or `v5:board:<id>`, builds `source.
   - `project_dir` (`string?`): Project directory to write `taste/<slug>/` into
   - `bind_project` (`boolean?`): Bind into `.pintaste.json`
   - `force` (`boolean?`): Overwrite an existing refined `index.html`
+- **Opens new canvases:** when the sync creates `index.html` for the first time, a local `stdio` server opens it in the user's default browser. The result carries `canvasCreated` and `canvasOpen: { opened, reason }` so the agent knows whether to mention it or show `canvasPath` itself. The same happens for first syncs triggered by `taste_bind_project`, or by passing an unsynced URL to `taste_get_collection` / `taste_get_moodboard`. See [Opening the canvas](#opening-the-canvas).
 
 ### 2. `taste_list_collections`
 Lists project-bound collections, local/global synced collections, active `profileSlug`, and optionally remote API v5 boards (including secret boards).
@@ -116,6 +117,21 @@ Runs bundled `assets/extract-taste/measure.mjs check` against a collection's `in
 Exports a collection's synthesized & canvas tokens as drop-in CSS custom properties (`css`), Tailwind v4 (`tailwind`), or W3C Design Tokens JSON (`tokens`).
 - **Inputs:** `slug` (`string?`, slug or Pinterest URL; omit for active project/profile), `format` (`"css" | "tailwind" | "tokens"`), `project_dir` (`string?`), `refresh` (`"auto" | "force" | "cache"`)
 - **Annotations:** `readOnlyHint: false`, `openWorldHint: true`
+
+---
+
+## Opening the canvas
+
+A sync that creates `taste/<slug>/index.html` for the first time opens it in the user's default browser, so they see the canvas without asking. Every agent gets the same result fields and decides what to do from them:
+
+| Where the server runs | What happens | `canvasOpen` |
+| --- | --- | --- |
+| Local `stdio` client on a desktop (Claude Code, Claude Desktop, Cursor, Windsurf, Antigravity) | Opens in the default browser | `{ "opened": true, ... }`: tell the user it is open; do not open it again |
+| Streamable HTTP (remote or hosted) | Nothing opens; the server cannot reach the user's desktop | `{ "opened": false, "reason": "remote HTTP server ..." }`: show `canvasPath` with the agent's own preview or browser tool, or give the user the path |
+| CI, SSH, or Linux without a display | Nothing opens | `{ "opened": false, "reason": ... }` |
+| Collection already existed (re-sync, live refresh) | Nothing opens | `{ "opened": false, "reason": "canvas already existed" }` |
+
+Set `PINTASTE_OPEN` in the client's `env` block to change this: `auto` (default), `always` (open on every sync), or `never`.
 
 ---
 

@@ -14,6 +14,7 @@ import type {
 import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
 import { downloadAndStitchContactSheet } from "./contact-sheet.js";
+import type { CanvasOpenPolicy, CanvasOpenResult } from "./open.js";
 import {
   listAllSyncedCollections,
   loadCollectionData,
@@ -78,6 +79,8 @@ export interface EnsureFreshOptions {
   fetchImpl?: FetchImpl;
   preloadedBuffers?: Map<string, Buffer>;
   bindProjectIfNew?: boolean;
+  /** Passed to the zero-setup first sync so a newly created canvas can be opened. */
+  open?: CanvasOpenPolicy;
 }
 
 export interface EnsureFreshResult {
@@ -86,6 +89,8 @@ export interface EnsureFreshResult {
   digest: VisualDigest | null;
   canvas: ParsedTasteCanvas | null;
   liveStatus: LiveSyncStatus;
+  /** Present only when this call created the collection through a first sync. */
+  canvasOpen?: CanvasOpenResult;
 }
 
 export async function ensureFreshCollection(
@@ -146,6 +151,7 @@ export async function ensureFreshCollection(
       accessToken: options.accessToken,
       fetchImpl,
       preloadedBuffers: options.preloadedBuffers,
+      open: options.open,
     });
     const freshResolved = resolveCollectionPaths(
       synced.slug,
@@ -157,6 +163,7 @@ export async function ensureFreshCollection(
       paths: freshResolved,
       digest: synced.digest,
       canvas: synced.canvas,
+      canvasOpen: synced.canvasOpen,
       liveStatus: {
         mode,
         checked: true,

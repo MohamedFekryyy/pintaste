@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-07
+
+### Added
+- **Auto-Open New Canvases (`src/taste/open.ts`, `src/taste/sync.ts`, `src/cli.ts`, `src/mcp/server.ts`, `src/setup/wizard.ts`)**: a sync that creates `taste/<slug>/index.html` for the first time now opens it in the default browser. This covers `pintaste sync`, `link`, `setup`, the URL shorthand, and the MCP tools `taste_sync_source`, `taste_bind_project`, and first syncs through `taste_get_collection` / `taste_get_moodboard`. Re-syncs and live refreshes do not open anything.
+- **`PINTASTE_OPEN` and `--open` / `--no-open`**: `auto` (default) opens only a newly created canvas, `always` opens on every sync, `never` opens nothing. Nothing opens in CI, over SSH, on Linux without a display, or from the Streamable HTTP server.
+- **`canvasCreated` and `canvasOpen: { opened, reason }` in results**: CLI `--json` output and MCP tool results report whether the canvas was opened, and the server instructions and `SKILL.md` tell agents to show `canvasPath` with their own preview tool when it was not.
+
+### Fixed
+- **`pintaste open` on Windows**: uses `explorer.exe` instead of spawning the `start` shell builtin, which is not an executable.
+
 ## [0.3.2] - 2026-12-07
 
 ### Added

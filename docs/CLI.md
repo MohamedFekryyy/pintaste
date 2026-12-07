@@ -42,6 +42,7 @@ Fetches pins, stitches `source.jpg` + `.pins/`, extracts OKLCH palette & visual 
 - Use `--link` to also bind to `.pintaste.json`.
 - Use `--out <dir>` to write `<dir>/<slug>/` directly.
 - Re-syncing preserves an already-refined `index.html` unless `--force` is passed.
+- When the sync creates a new canvas, it opens `index.html` in the default browser. Re-syncs of an existing collection do not. Pass `--open` to open every time or `--no-open` to never open, or set `PINTASTE_OPEN=auto|always|never`. The same applies to `link` and `setup`. Nothing opens in CI, over SSH, or on Linux without a display. `--json` output reports `canvasCreated` and `canvasOpen: { opened, reason }`.
 
 ### `pintaste link <url-or-slug> [--dir <repo>] [--limit 16]`
 Binds an existing synced collection slug or new Pinterest URL to `<repo>/.pintaste.json`.
@@ -55,7 +56,7 @@ Checks freshness according to `--refresh` (default `auto`), prints live delta no
 - Passing a Pinterest URL directly syncs it on the fly if not cached yet.
 
 ### `pintaste open [slug] [--dir <repo>]`
-Opens `taste/<slug>/index.html` in the default browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows). Defaults to the active project/profile collection if `[slug]` is omitted.
+Opens `taste/<slug>/index.html` in the default browser (`open` on macOS, `xdg-open` on Linux, `explorer.exe` on Windows). Defaults to the active project/profile collection if `[slug]` is omitted.
 
 ### `pintaste export [slug] [--format css|tailwind|tokens] [--out <file>] [--refresh auto|force|cache] [--dir <repo>]`
 Exports the collection's synthesized `:root` tokens, Google Fonts, typography scale, geometry, and guardrails as:
@@ -107,6 +108,7 @@ Starts the Taste MCP server over `stdio` (default) or stateless Streamable HTTP 
 | `--provider <ai>` | `refine` | `auto` (default), `gemini`, `anthropic`, or `openai` |
 | `--interval <sec>` | `watch` | Polling interval in seconds (default `60`) |
 | `--force` | `sync`, `link`, `refine` | Overwrite an existing refined `index.html` |
+| `--open` / `--no-open` | `sync`, `link`, `setup`, URL shorthand | Always / never open the canvas in the browser afterwards (default: only a newly created canvas; overrides `PINTASTE_OPEN`) |
 | `--v5` | `sync`, `link` | Prefer Pinterest API v5 over public scraping |
 | `--project` / `--global` | `setup`, `install-skill` | Scope for installing `SKILL.md` |
 | `--configure-mcp` / `--no-configure-mcp` | `setup` | Enable or opt out of merging `pintaste` into detected MCP client configs |

@@ -108,7 +108,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | Path | Responsibility |
 | --- | --- |
 | `src/types.ts` | Core TypeScript contracts (`NormalizedPin`, `NormalizedCollection`, `PaletteSwatch`, `VisualDigest`, `LiveSyncStatus`, `ProjectBinding`, `GlobalRegistry`, `ParsedTasteCanvas`) |
-| `src/config.ts` | Environment variable loader (`loadConfig`) with defaults for Pinterest v5, HTTP/OAuth, `PINTASTE_HOME`, `PINTASTE_TTL_SECONDS`, and `PINTASTE_POLL_SECONDS` |
+| `src/config.ts` | Environment variable loader (`loadConfig`) with defaults for Pinterest v5, HTTP/OAuth, `PINTASTE_HOME`, `PINTASTE_TTL_SECONDS`, `PINTASTE_POLL_SECONDS`, and `PINTASTE_OPEN` |
 | `src/cli.ts` | Unified CLI (`setup`, URL shorthand, `sync`, `link`, `list`, `inspect`, `open`, `watch`, `measure`, `check`, `install-skill`, `auth`, `mcp`) |
 | `src/pinterest/url.ts` | URL, `@handle`, `pin.it`, regional domain, and `v5:board:<id>` parser + `isPinterestInput` + path-safe `toSafeSlug` |
 | `src/pinterest/public-client.ts` | Zero-auth public scraper parsing `__PWS_INITIAL_PROPS__` and `.rss` feeds, upgrading `236x` → `736x`, and supporting 0-pin empty boards |
@@ -126,6 +126,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/taste/sync.ts` | End-to-end `syncPinterestSource()` orchestrator, `computePinSignature()`, and `makeEmptyVisualDigest()` |
 | `src/taste/live.ts` | `ensureFreshCollection()`, `diffPins()`, `isDigestStale()`, and `resolveDefaultSlug()` |
 | `src/taste/watcher.ts` | Non-overlapping interval polling (`startCollectionWatcher`) |
+| `src/taste/open.ts` | Canvas auto-open policy (`auto` / `always` / `never`), per-platform opener command, and `openCanvasIfWanted()` used by `syncPinterestSource()` when the CLI or MCP server passes a policy |
 | `src/setup/mcp-clients.ts` | Client detection & safe JSON merge for Claude Desktop, Cursor, Windsurf, and Antigravity |
 | `src/setup/wizard.ts` | Interactive & `--yes` setup wizard (`runSetupWizard`) |
 | `src/skill/install.ts` | Portable `SKILL.md` + `extract-taste` runtime installer (`--project` / `--global` / `--agents-md`) |

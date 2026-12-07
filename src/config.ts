@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseOpenMode, type OpenMode } from "./taste/open.js";
 
 export const PRODUCTION_BASE_URL = "https://api.pinterest.com/v5";
 export const SANDBOX_BASE_URL = "https://api-sandbox.pinterest.com/v5";
@@ -18,6 +19,7 @@ export interface PintasteConfig {
   pintasteHome: string;
   ttlSeconds: number;
   pollSeconds: number;
+  openMode: OpenMode;
   geminiApiKey?: string;
   anthropicApiKey?: string;
   openaiApiKey?: string;
@@ -64,6 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig
     pintasteHome: homeDir,
     ttlSeconds: parseNonNegativeInt(env.PINTASTE_TTL_SECONDS, 60),
     pollSeconds: parseNonNegativeInt(env.PINTASTE_POLL_SECONDS, 0),
+    openMode: parseOpenMode(env.PINTASTE_OPEN),
     geminiApiKey: env.GEMINI_API_KEY?.trim() || undefined,
     anthropicApiKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
     openaiApiKey: env.OPENAI_API_KEY?.trim() || undefined,

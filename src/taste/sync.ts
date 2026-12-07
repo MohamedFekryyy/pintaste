@@ -7,6 +7,7 @@ import type { FetchImpl, NormalizedCollection, NormalizedPin, ParsedTasteCanvas,
 import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
 import { downloadAndStitchContactSheet } from "./contact-sheet.js";
+import { openCanvasIfWanted, type CanvasOpenPolicy, type CanvasOpenResult } from "./open.js";
 import { registerCollectionGlobally, upsertProjectBinding } from "./store.js";
 
 function normalizePositiveLimit(raw: number | undefined, fallback = 16): number {
@@ -55,6 +56,8 @@ export interface SyncSourceOptions {
   accessToken?: string;
   fetchImpl?: FetchImpl;
   preloadedBuffers?: Map<string, Buffer>;
+  /** When set, a canvas this sync creates is opened in the default browser per the policy. */
+  open?: CanvasOpenPolicy;
 }
 
 export interface SyncSourceResult {
@@ -64,6 +67,9 @@ export interface SyncSourceResult {
   sheetPath: string;
   digestPath: string;
   createdStarter: boolean;
+  /** True when taste/<slug>/index.html did not exist before this sync. */
+  canvasCreated: boolean;
+  canvasOpen: CanvasOpenResult;
   digest: VisualDigest;
   canvas: ParsedTasteCanvas | null;
 }
@@ -123,6 +129,7 @@ export async function syncPinterestSource(
     digest.pinSignature = computePinSignature(collection.pins.slice(0, effectiveLimit));
   }
 
+  const canvasCreated = !existsSync(join(tasteDir, "index.html"));
   const existingCanvas = parseTasteCanvas(join(tasteDir, "index.html"));
   const preserveRefinedOnly = options.force
     ? true
@@ -167,6 +174,8 @@ export async function syncPinterestSource(
     });
   }
 
+  const canvasOpen = openCanvasIfWanted(canvasPath, canvasCreated, options.open);
+
   return {
     slug: digest.slug,
     tasteDir,
@@ -174,6 +183,8 @@ export async function syncPinterestSource(
     sheetPath: join(tasteDir, "source.jpg"),
     digestPath: join(tasteDir, "digest.json"),
     createdStarter,
+    canvasCreated,
+    canvasOpen,
     digest,
     canvas,
   };

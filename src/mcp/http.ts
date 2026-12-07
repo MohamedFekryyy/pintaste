@@ -85,7 +85,7 @@ export function createHttpApp(
       return;
     }
 
-    const server = buildTasteMcpServer(config, { accessToken: token, projectDir });
+    const server = buildTasteMcpServer(config, { accessToken: token, projectDir, transport: "http" });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

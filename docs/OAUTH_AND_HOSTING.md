@@ -61,6 +61,7 @@ Matches `src/config.ts` and `.env.example`:
 | `PINTASTE_HOME` | `~/.pintaste` | Global taste registry & synced profile/board cache directory |
 | `PINTASTE_TTL_SECONDS` | `60` | Freshness TTL before `refresh: "auto"` checks Pinterest (`0` = always live) |
 | `PINTASTE_POLL_SECONDS` | `0` | Background polling interval in `stdio` MCP mode (`> 0` emits `resources/updated`) |
+| `PINTASTE_OPEN` | `auto` | Open a canvas in the default browser after a sync: `auto` (only a newly created canvas), `always`, or `never`. A Streamable HTTP server never opens in `auto` |
 | `PINTEREST_ACCESS_TOKEN` | — | Optional Pinterest API v5 bearer token for secret boards / `v5:board:<id>` |
 | `PINTEREST_APP_ID` | — | Pinterest app ID for `/auth` and OAuth 2.1 proxy |
 | `PINTEREST_APP_SECRET` | — | Pinterest app secret for OAuth token exchange |

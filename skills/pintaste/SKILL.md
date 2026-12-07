@@ -53,6 +53,8 @@ When `pintaste sync` or `pintaste link` runs, it generates:
 - `taste/<slug>/digest.json` — measured OKLCH/hex palette shares, polarity, warmth, VisualSignals, SynthesizedDesignSystem, and aspect profile
 - `taste/<slug>/index.html` + `canvas.js` — an 8-piece starter canvas (`Source`, `Palette`, `Fonts`, `Type scale`, `Signature`, `Surfaces`, `Controls`, `Application`) derived deterministically from the pins
 
+**Showing the canvas to the user:** a sync that creates a new canvas opens `index.html` in the user's default browser and reports `canvasOpen: { opened, reason }` (CLI `--json` and MCP results). If `opened` is `true`, say it is open and do not open it again. If it is `false` for a new canvas (remote server, SSH, CI, or `PINTASTE_OPEN=never`), show `canvasPath` with your own preview or browser tool when you have one, otherwise give the user the path or `pintaste open <slug>`.
+
 If `taste/<slug>/index.html` is still marked `Status: starter`, refine and upgrade those starter pieces into a bespoke `extract-taste` canvas:
 
 ### 1. Measure

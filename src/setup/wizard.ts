@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 import type { PintasteConfig } from "../config.js";
 import { isPinterestInput, resolvePinterestInput } from "../pinterest/url.js";
 import { installPintasteSkill } from "../skill/install.js";
+import type { CanvasOpenPolicy, CanvasOpenResult } from "../taste/open.js";
 import { syncPinterestSource } from "../taste/sync.js";
 import {
   DEFAULT_MCP_STDIO_PATH,
@@ -21,6 +22,8 @@ export interface SetupWizardOptions {
   configureMcp?: boolean;
   yes?: boolean;
   interactive?: boolean;
+  /** Open a canvas the setup sync creates, per the policy. */
+  open?: CanvasOpenPolicy;
 }
 
 export interface SetupWizardResult {
@@ -30,6 +33,7 @@ export interface SetupWizardResult {
     canvasPath: string;
     sheetPath: string;
     boundProject: boolean;
+    canvasOpen: CanvasOpenResult;
   };
   skillInstalled: {
     targetDir: string;
@@ -106,6 +110,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
       config: options.config,
       projectDir,
       bindProject,
+      open: options.open,
     });
     synced = {
       slug: res.slug,
@@ -113,6 +118,7 @@ export async function runSetupWizard(options: SetupWizardOptions): Promise<Setup
       canvasPath: res.canvasPath,
       sheetPath: res.sheetPath,
       boundProject: bindProject,
+      canvasOpen: res.canvasOpen,
     };
   }
 
