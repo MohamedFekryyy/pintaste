@@ -13,6 +13,7 @@ import { installPintasteSkill } from "./skill/install.js";
 import { ASSETS_EXTRACT_TASTE_DIR } from "./taste/canvas.js";
 import { exportTasteTokens, type ExportFormat } from "./taste/export.js";
 import { ensureFreshCollection, resolveDefaultSlug } from "./taste/live.js";
+import { canvasOpenCommand, type CanvasOpenPolicy } from "./taste/open.js";
 import { refineTasteCanvas, type VisionProvider } from "./taste/refine.js";
 import {
   listAllSyncedCollections,
@@ -54,6 +55,8 @@ Options:
   --refresh <mode>       Live policy for inspect: auto (default), force, or cache
   --interval <sec>       Watch polling interval in seconds (default 60)
   --force                Overwrite an existing refined taste/<slug>/index.html
+  --open / --no-open     Always / never open the canvas in the browser after sync, link, or setup
+                         (default: open only a newly created canvas; see PINTASTE_OPEN)
   --v5                   Prefer Pinterest API v5 (requires PINTEREST_ACCESS_TOKEN)
   --project / --global   Install skill to project (.agents/skills/) or global (~/.agents/skills/)
   --configure-mcp        Auto-register pintaste in detected MCP clients during setup
@@ -182,6 +185,10 @@ async function main(): Promise<void> {
   const { positional, flags } = parseFlags(rest);
   const asJson = Boolean(flags.json);
   const projectDir = resolve(stringFlag(flags, "dir") ?? process.cwd());
+  const openFlag = booleanFlag(flags, "open");
+  const openPolicy: CanvasOpenPolicy = {
+    mode: openFlag === true ? "always" : openFlag === false ? "never" : config.openMode,
+  };
 
   switch (command) {
     case "setup": {
@@ -194,6 +201,7 @@ async function main(): Promise<void> {
         configureMcp: booleanFlag(flags, "configure-mcp"),
         yes: Boolean(flags.yes),
         interactive: !asJson,
+        open: openPolicy,
       });
       if (asJson) {
         console.log(JSON.stringify(res, null, 2));
@@ -204,7 +212,9 @@ async function main(): Promise<void> {
         console.log(
           `  Synced:  ${res.synced.slug} (${res.synced.boundProject ? "bound to project" : `global ${res.synced.kind}`})`,
         );
-        console.log(`  Canvas:  ${res.synced.canvasPath}`);
+        console.log(
+          `  Canvas:  ${res.synced.canvasPath}${res.synced.canvasOpen.opened ? " (opened in your browser)" : ""}`,
+        );
       }
       console.log(`  Skill:   ${res.skillInstalled.targetDir}`);
       if (res.mcpConfigured.length > 0) {
@@ -231,6 +241,7 @@ async function main(): Promise<void> {
         bindProject: Boolean(flags.link),
         force: Boolean(flags.force),
         useV5: Boolean(flags.v5),
+        open: openPolicy,
       });
 
       if (asJson) {
@@ -243,6 +254,8 @@ async function main(): Promise<void> {
               sheetPath: res.sheetPath,
               digestPath: res.digestPath,
               createdStarter: res.createdStarter,
+              canvasCreated: res.canvasCreated,
+              canvasOpen: res.canvasOpen,
               polarity: res.digest.polarity,
               warmth: res.digest.warmth,
               sampledCount: res.digest.sampledCount,
@@ -265,7 +278,11 @@ async function main(): Promise<void> {
       if (res.digest.childBoards?.length) {
         console.log(`  Boards:    ${res.digest.childBoards.slice(0, 6).map((b) => b.slug).join(", ")}`);
       }
-      console.log(`\nNext: run \`pintaste open ${res.slug}\` or ask any agent to refine it.`);
+      console.log(
+        res.canvasOpen.opened
+          ? "\nOpened the canvas in your browser. Ask any agent to refine it."
+          : `\nNext: run \`pintaste open ${res.slug}\` or ask any agent to refine it.`,
+      );
       return;
     }
 
@@ -300,12 +317,27 @@ async function main(): Promise<void> {
         bindProject: true,
         force: Boolean(flags.force),
         useV5: Boolean(flags.v5),
+        open: openPolicy,
       });
       if (asJson) {
-        console.log(JSON.stringify({ bound: res.slug, tasteDir: res.tasteDir, canvasPath: res.canvasPath }, null, 2));
+        console.log(
+          JSON.stringify(
+            {
+              bound: res.slug,
+              tasteDir: res.tasteDir,
+              canvasPath: res.canvasPath,
+              canvasCreated: res.canvasCreated,
+              canvasOpen: res.canvasOpen,
+            },
+            null,
+            2,
+          ),
+        );
       } else {
         console.log(`Synced & linked "${res.slug}" -> ${join(projectDir, ".pintaste.json")}`);
-        console.log(`  Canvas: ${res.canvasPath}`);
+        console.log(
+          `  Canvas: ${res.canvasPath}${res.canvasOpen.opened ? " (opened in your browser)" : ""}`,
+        );
       }
       return;
     }
@@ -387,9 +419,8 @@ async function main(): Promise<void> {
       if (!resolved || !existsSync(resolved.canvasPath)) {
         throw new Error(`Canvas index.html not found for "${slug}".`);
       }
-      const opener =
-        process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
-      const code = await spawnAsync(opener, [resolved.canvasPath]);
+      const opener = canvasOpenCommand(resolved.canvasPath);
+      const code = await spawnAsync(opener.command, opener.args);
       process.exit(code);
       return;
     }

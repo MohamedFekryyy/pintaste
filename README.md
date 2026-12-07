@@ -106,6 +106,7 @@ npm link
 pintaste @<username>
 
 # Inside a project repo: syncs & binds the board to .pintaste.json
+# (a newly created canvas opens in your browser; add --no-open to skip)
 pintaste https://www.pinterest.com/<username>/<project-board>/
 
 # Inspect tokens & rules, open the 8-piece canvas in your browser, export, refine, or watch live
@@ -168,7 +169,7 @@ And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailw
 | --- | --- |
 | `pintaste setup [url]` | 1-step wizard: syncs URL, installs `SKILL.md`, configures detected MCP clients (`--no-configure-mcp` to opt out) |
 | `pintaste <url-or-@handle>` | Shorthand: syncs profile globally, or links board/section when inside a repo |
-| `pintaste sync <url-or-@handle>` | Syncs a public profile, board, section, `pin.it`, or `v5:board:<id>` into `taste/<slug>/` |
+| `pintaste sync <url-or-@handle>` | Syncs a public profile, board, section, `pin.it`, or `v5:board:<id>` into `taste/<slug>/` and opens a newly created canvas in your browser (`--open` / `--no-open`) |
 | `pintaste link <url-or-slug>` | Binds an existing collection or URL to `.pintaste.json` in the project root |
 | `pintaste list` | Lists project-bound and global collections (`--json` supported) |
 | `pintaste inspect [slug-or-url]` | Reads `:root` tokens, rules, and palette (`--refresh auto\|force\|cache`) |
@@ -206,6 +207,7 @@ No clone needed: any MCP client that takes a `command` + `args` entry can run th
 The same launch command is described in [`server.json`](server.json) for the [MCP Registry](https://registry.modelcontextprotocol.io) (`io.github.MohamedFekryyy/pintaste`).
 
 - **9 Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent` + indexed pin metadata), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas` (writes solo renders into `taste/<slug>/.check/`), `taste_export_tokens`
+- **Opens new canvases:** when a sync creates a canvas, a local `stdio` server opens it in your default browser and reports `canvasOpen: { opened, reason }`, so the agent either tells you it is open or shows it with its own preview tool (`PINTASTE_OPEN=never` turns this off)
 - **3 Resources (subscribable via `resources/subscribe`):** `taste://collections`, `taste://collection/{slug}/canvas`, `taste://collection/{slug}/digest`
 - **2 Prompts:** `extract-board-taste`, `apply-project-taste`
 
@@ -216,6 +218,7 @@ The same launch command is described in [`server.json`](server.json) for the [MC
 | `PINTASTE_HOME` | `~/.pintaste` | Global registry and profile cache directory |
 | `PINTASTE_TTL_SECONDS` | `60` | Cache freshness window before live reads re-check Pinterest (`0` checks every read) |
 | `PINTASTE_POLL_SECONDS` | `0` | Background polling interval in `stdio` MCP mode (`>= 5` when enabled) |
+| `PINTASTE_OPEN` | `auto` | Open the canvas in your browser after a sync: `auto` (only a newly created canvas), `always`, or `never` |
 | `PINTEREST_ACCESS_TOKEN` | unset | Optional Pinterest API v5 bearer token for private/secret boards |
 | `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET` | unset | Optional OAuth 2.1 app credentials for `/auth` and hosted Streamable HTTP |
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | unset | Optional Vision provider keys for `pintaste refine` |

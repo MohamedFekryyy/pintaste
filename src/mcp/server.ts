@@ -11,6 +11,7 @@ import { PinterestApiError, PinterestV5Client, v5ErrorHint } from "../pinterest/
 import { ASSETS_EXTRACT_TASTE_DIR } from "../taste/canvas.js";
 import { exportTasteTokens } from "../taste/export.js";
 import { ensureFreshCollection, resolveDefaultSlug } from "../taste/live.js";
+import type { CanvasOpenPolicy } from "../taste/open.js";
 import {
   listAllSyncedCollections,
   loadCollectionData,
@@ -23,7 +24,7 @@ import { syncPinterestSource } from "../taste/sync.js";
 const execFileAsync = promisify(execFile);
 
 export const MCP_SERVER_NAME = "pintaste-mcp";
-export const MCP_SERVER_VERSION = "0.3.2";
+export const MCP_SERVER_VERSION = "0.4.0";
 
 const subscribedUrisByServer = new WeakMap<McpServer, Set<string>>();
 
@@ -42,6 +43,11 @@ Visual inspection:
 - Call taste_get_moodboard to view the stitched numbered contact sheet (source.jpg) as an image block.
 - Call taste_get_collection to inspect the extracted palette, polarity, :root CSS tokens, header rules, and canvas pieces.
 - First sync generates a starter 8-piece canvas (Source, Palette, Fonts, Type scale, Signature, Surfaces, Controls, Application). If a collection's canvas status is 'starter', run the extract-board-taste prompt to replace/refine those pieces in index.html using bespoke CSS/SVG craft, then verify with taste_check_canvas.
+
+Showing the canvas:
+- When a sync creates a new canvas, the server opens taste/<slug>/index.html in the user's default browser and reports \`canvasOpen: { opened, reason }\` next to \`canvasPath\`.
+- If \`canvasOpen.opened\` is true, tell the user the canvas is open in their browser and do not open it again.
+- If it is false for a new canvas (remote HTTP server, SSH, CI, or PINTASTE_OPEN=never), show \`canvasPath\` with your own preview or browser tool if your runtime has one; otherwise give the user the path.
 
 Generated textures & imagery:
 - If your agent runtime has an image-generation tool, feel free to generate original textures (plaster, concrete, paper grain, brushed metal, fabric), material finishes, atmospheric light backdrops, or original hero visuals matching the board's palette, polarity, warmth, and rules whenever CSS/SVG alone falls short. Never copy or reuse original Pinterest source photos.
@@ -87,6 +93,8 @@ const refreshSchema = z
 export interface BuildMcpOptions {
   accessToken?: string;
   projectDir?: string;
+  /** "http" marks a remote transport that cannot open files on the user's desktop. */
+  transport?: "stdio" | "http";
 }
 
 export function buildTasteMcpServer(
@@ -95,6 +103,10 @@ export function buildTasteMcpServer(
 ): McpServer {
   const defaultProjectDir = options.projectDir ?? process.cwd();
   const activeToken = options.accessToken ?? config.accessToken;
+  const openPolicy: CanvasOpenPolicy = {
+    mode: config.openMode,
+    remote: options.transport === "http",
+  };
 
   const server = new McpServer(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
@@ -163,11 +175,14 @@ export function buildTasteMcpServer(
           bindProject: bind_project ?? Boolean(project_dir),
           force,
           accessToken: activeToken,
+          open: openPolicy,
         });
         return okJson({
           slug: res.slug,
           tasteDir: res.tasteDir,
           canvasPath: res.canvasPath,
+          canvasCreated: res.canvasCreated,
+          canvasOpen: res.canvasOpen,
           sheetPath: res.sheetPath,
           status: res.canvas?.status ?? "starter",
           polarity: res.digest.polarity,
@@ -242,12 +257,15 @@ export function buildTasteMcpServer(
           projectDir: project_dir ?? defaultProjectDir,
           refresh: refresh ?? "auto",
           accessToken: activeToken,
+          open: openPolicy,
         });
         const includeAllPins = include_pins !== false;
         return okJson({
           slug: fresh.slug,
           scope: fresh.paths.scope,
           tasteDir: fresh.paths.tasteDir,
+          canvasPath: fresh.paths.canvasPath,
+          canvasOpen: fresh.canvasOpen,
           liveStatus: fresh.liveStatus,
           canvas: fresh.canvas,
           digest: fresh.digest
@@ -284,6 +302,7 @@ export function buildTasteMcpServer(
           projectDir: project_dir ?? defaultProjectDir,
           refresh: refresh ?? "auto",
           accessToken: activeToken,
+          open: openPolicy,
         });
         if (!existsSync(fresh.paths.sheetPath)) {
           return failText(`Moodboard image not found for "${fresh.slug}".`);
@@ -293,6 +312,8 @@ export function buildTasteMcpServer(
           slug: fresh.slug,
           name: fresh.digest?.name ?? fresh.canvas?.title ?? fresh.slug,
           status: fresh.canvas?.status ?? "starter",
+          canvasPath: fresh.paths.canvasPath,
+          canvasOpen: fresh.canvasOpen,
           liveStatus: fresh.liveStatus,
           polarity: fresh.digest?.polarity,
           warmth: fresh.digest?.warmth,
@@ -348,10 +369,13 @@ export function buildTasteMcpServer(
           projectDir: targetDir,
           refresh: refresh ?? "auto",
           accessToken: activeToken,
+          open: openPolicy,
         });
         return okJson({
           profileSlug,
           tasteDir: fresh.paths.tasteDir,
+          canvasPath: fresh.paths.canvasPath,
+          canvasOpen: fresh.canvasOpen,
           liveStatus: fresh.liveStatus,
           canvas: fresh.canvas,
           digest: fresh.digest,
@@ -386,6 +410,7 @@ export function buildTasteMcpServer(
             projectDir: targetDir,
             refresh: refresh ?? "auto",
             accessToken: activeToken,
+            open: openPolicy,
           });
           resolvedSlug = fresh.slug;
         }
@@ -457,11 +482,14 @@ export function buildTasteMcpServer(
           projectDir: targetDir,
           bindProject: true,
           accessToken: activeToken,
+          open: openPolicy,
         });
         return okJson({
           bound: synced.slug,
           tasteDir: synced.tasteDir,
           canvasPath: synced.canvasPath,
+          canvasCreated: synced.canvasCreated,
+          canvasOpen: synced.canvasOpen,
           projectDir: targetDir,
         });
       }),
@@ -593,6 +621,7 @@ export function buildTasteMcpServer(
           projectDir: defaultProjectDir,
           refresh: "auto",
           accessToken: activeToken,
+          open: openPolicy,
         });
         const html = existsSync(fresh.paths.canvasPath)
           ? readFileSync(fresh.paths.canvasPath, "utf8")
@@ -625,6 +654,7 @@ export function buildTasteMcpServer(
           projectDir: defaultProjectDir,
           refresh: "auto",
           accessToken: activeToken,
+          open: openPolicy,
         });
         return {
           contents: [

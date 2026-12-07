@@ -29,6 +29,13 @@ A newly created public board with 0 pins scaffolds a valid waiting `index.html` 
 
 ---
 
+### A browser tab opens after syncing, or does not open when expected
+- A sync that creates a new canvas opens `taste/<slug>/index.html` in the default browser. Re-syncing an existing collection does not.
+- To turn it off, pass `--no-open` on the CLI or set `PINTASTE_OPEN=never` (in your shell, or in the MCP client's `env` block). `PINTASTE_OPEN=always` or `--open` opens on every sync.
+- Nothing opens in CI, over SSH, on Linux without `DISPLAY` / `WAYLAND_DISPLAY`, or from the Streamable HTTP server, because none of those can reach your desktop. The tool result still returns `canvasPath`; run `pintaste open [slug]` or let your agent show it.
+
+---
+
 ### `pintaste measure` or `pintaste check` says no Chrome/Chromium found
 Bundled `assets/extract-taste/measure.mjs` launches Chrome/Chromium/Edge/Brave/Playwright headless via CDP. Install Chrome/Chromium or set `CHROME_PATH`:
 ```bash
