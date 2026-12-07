@@ -683,16 +683,34 @@ test("MCP server supports subscribe, URL search, clean bind error, prompt URL re
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, HOME: fakeHome, PINTASTE_HOME: fakePinHome },
     });
+    // Wait for the initialize response so the signal handlers are installed before SIGTERM,
+    // instead of guessing a startup delay that a loaded machine can exceed.
+    const ready = new Promise((resolveReady) => {
+      proc.stdout.once("data", resolveReady);
+      proc.once("exit", resolveReady);
+    });
+    proc.stdin.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "shutdown-probe", version: "0.0.0" },
+        },
+      })}\n`,
+    );
     const exited = await new Promise((resolveExit) => {
       const killTimer = setTimeout(() => {
         proc.kill("SIGKILL");
         resolveExit("timeout");
-      }, 3000);
+      }, 10000);
       proc.on("exit", (code) => {
         clearTimeout(killTimer);
         resolveExit(code);
       });
-      setTimeout(() => proc.kill("SIGTERM"), 300);
+      void ready.then(() => proc.kill("SIGTERM"));
     });
     assert.equal(exited, 0);
   } finally {
