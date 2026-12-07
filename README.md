@@ -1,6 +1,8 @@
 ![pintaste](assets/cover.png)
 
-# pintaste
+# pintaste: Pinterest MCP server and CLI for design taste
+
+a pinterest MCP server, CLI, and agent skill that turns any public pinterest profile, board, or section into design taste your coding agent can build from. no API key, no pinterest app review.
 
 i got tired of coding agents shipping the same generic, templated UI every time i started a new project. if you actually care about design, your taste is already sitting on pinterest: one profile for what you gravitate toward, and specific boards for individual clients, apps, and spatial studies.
 
@@ -180,13 +182,28 @@ And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailw
 | `pintaste auth` | Shows API v5 token setup or launches the `/auth` local browser OAuth flow |
 | `pintaste mcp [--http]` | Starts the Taste MCP server over `stdio` or stateless Streamable HTTP (`POST /mcp`) |
 
-### MCP server surface ([docs/MCP.md](docs/MCP.md))
+### Pinterest MCP server surface ([docs/MCP.md](docs/MCP.md))
 
 Run `pintaste setup --configure-mcp --yes` to safely merge `mcpServers.pintaste` into Claude Desktop, Cursor, Windsurf, and Antigravity (preserving existing `env` settings and custom/remote entries), or connect Claude Code directly:
 
 ```bash
 claude mcp add pintaste -- node "/absolute/path/to/dist/mcp/stdio.js"
 ```
+
+No clone needed: any MCP client that takes a `command` + `args` entry can run the published package with `npx`:
+
+```json
+{
+  "mcpServers": {
+    "pintaste": {
+      "command": "npx",
+      "args": ["-y", "pintaste", "mcp"]
+    }
+  }
+}
+```
+
+The same launch command is described in [`server.json`](server.json) for the [MCP Registry](https://registry.modelcontextprotocol.io) (`io.github.MohamedFekryyy/pintaste`).
 
 - **9 Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent` + indexed pin metadata), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas` (writes solo renders into `taste/<slug>/.check/`), `taste_export_tokens`
 - **3 Resources (subscribable via `resources/subscribe`):** `taste://collections`, `taste://collection/{slug}/canvas`, `taste://collection/{slug}/digest`
@@ -229,4 +246,4 @@ Built on the shoulders of two solid MIT projects:
 - [`ibelick/skills` (`extract-taste`)](https://github.com/ibelick/skills/tree/main/skills/extract-taste) by Julien Thibeaut: `canvas.js`, `measure.mjs`, and the live-code taste extraction method.
 - [`aymandakirgh/pinterest-mcp`](https://github.com/aymandakirgh/pinterest-mcp): stateless OAuth 2.1 proxy and Pinterest API v5 retry/error patterns.
 
-Made by [Mohamed Fekry](https://github.com/MohamedFekryyy). Released under the [MIT License](LICENSE).
+Made by [Fekry Aiad](https://github.com/MohamedFekryyy). Released under the [MIT License](LICENSE).

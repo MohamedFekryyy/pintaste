@@ -1,6 +1,6 @@
-# MCP Server Guide
+# Pinterest MCP Server Guide
 
-`pintaste-mcp` (`src/mcp/server.ts`) is a thin, taste-first Model Context Protocol server exposing **9 focused tools**, **3 live resources**, and **2 prompts** over `stdio` or stateless Streamable HTTP.
+`pintaste-mcp` (`src/mcp/server.ts`) is a thin, taste-first Pinterest MCP (Model Context Protocol) server exposing **9 focused tools**, **3 live resources**, and **2 prompts** over `stdio` or stateless Streamable HTTP.
 
 ---
 
@@ -37,7 +37,20 @@ claude mcp add pintaste -- node "/absolute/path/to/dist/mcp/stdio.js"
 ```
 *(If `pintaste-mcp` is not on your GUI app's `PATH`, use `"command": "node"` with `"args": ["/absolute/path/to/dist/mcp/stdio.js"]`.)*
 
-### Option 4: Remote Streamable HTTP
+### Option 4: `npx` (No Install)
+```json
+{
+  "mcpServers": {
+    "pintaste": {
+      "command": "npx",
+      "args": ["-y", "pintaste", "mcp"]
+    }
+  }
+}
+```
+This is the launch command published in the repo-root `server.json` for the [MCP Registry](https://registry.modelcontextprotocol.io), where the server is named `io.github.MohamedFekryyy/pintaste` (matching `mcpName` in `package.json`).
+
+### Option 5: Remote Streamable HTTP
 ```bash
 npm run start:http
 # Health: GET  http://localhost:3000/health

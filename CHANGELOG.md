@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-07
+
+### Added
+- **MCP Registry Metadata (`server.json`, `package.json`)**: added a repo-root `server.json` and matching `mcpName` (`io.github.MohamedFekryyy/pintaste`) so the server can be published to the official MCP Registry; it launches the stdio server with `npx pintaste mcp`. `test/release-metadata.test.js` keeps `server.json`, `package.json`, and `MCP_SERVER_VERSION` in sync.
+- **`npx` Client Configuration (`README.md`, `docs/MCP.md`)**: documented a no-install `mcpServers` entry (`"command": "npx", "args": ["-y", "pintaste", "mcp"]`).
+
+### Changed
+- **Package & README Wording**: the README title, npm description, and keywords now say plainly what the project is: a Pinterest MCP server, CLI, and agent skill.
+
 ## [0.3.1] - 2026-12-06
 
 ### Fixed
