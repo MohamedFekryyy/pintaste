@@ -7,6 +7,9 @@ import type {
   VisualSignals,
 } from "../types.js";
 import type { DownloadedPinImage } from "./contact-sheet.js";
+import { aggregateMaterials, measurePinMaterials, type PinMaterialMetrics } from "./materials.js";
+import { extractPalette, type PaletteExtraction } from "./palette.js";
+import { buildFormProfile } from "./profile.js";
 import { synthesizeDesignSystem } from "./synthesizer.js";
 
 function srgbToLinear(c: number): number {
@@ -267,6 +270,8 @@ export async function analyzeCollectionVisuals(
 ): Promise<VisualDigest> {
   const samples: ColorSample[] = [];
   const grayMetrics: PinGrayMetrics[] = [];
+  const materialMetrics: PinMaterialMetrics[] = [];
+  const pinLuminance: number[] = [];
   let portrait = 0;
   let square = 0;
   let landscape = 0;
@@ -297,14 +302,21 @@ export async function analyzeCollectionVisuals(
       ]);
 
       if (gray) grayMetrics.push(gray);
+      const material = await measurePinMaterials(item.buffer);
+      if (material) materialMetrics.push(material);
 
+      let pinLumSum = 0;
+      let pinCount = 0;
       for (let i = 0; i + 2 < data.length; i += 3) {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
         const oklch = rgbToOklch(r, g, b);
         samples.push({ r, g, b, ...oklch });
+        pinLumSum += oklch.l;
+        pinCount++;
       }
+      if (pinCount > 0) pinLuminance.push(Number((pinLumSum / pinCount).toFixed(3)));
     } catch {
       // ignore corrupted sample
     }
@@ -377,7 +389,19 @@ export async function analyzeCollectionVisuals(
     share: shares[idx],
   }));
 
-  const palette = assignSwatchRoles(rawSwatches);
+  let extraction: PaletteExtraction | null = null;
+  try {
+    extraction = await extractPalette(downloaded.map((d) => d.buffer));
+  } catch {
+    extraction = null;
+  }
+  let measuredPalette: PaletteSwatch[] | null = null;
+  if (extraction && extraction.palette.length > 0) {
+    // Swatch strips and consumers expect shares that sum to 100.
+    const normalized = normalizeShares(extraction.palette.map((sw) => Math.max(0.001, sw.share)));
+    measuredPalette = extraction.palette.map((sw, i) => ({ ...sw, share: normalized[i] }));
+  }
+  const palette = measuredPalette ?? assignSwatchRoles(rawSwatches);
   const sampleCount = samples.length || 1;
   const avgLuminance = Number((lumSum / sampleCount).toFixed(3));
   const avgChroma = Number((chromaSum / sampleCount).toFixed(3));
@@ -403,6 +427,29 @@ export async function analyzeCollectionVisuals(
     .map(([domain, count]) => ({ domain, count }));
 
   const signals = aggregateVisualSignals(grayMetrics);
+  const materials = materialMetrics.length > 0 ? aggregateMaterials(materialMetrics) : null;
+  const form = buildFormProfile({
+    signals,
+    materials,
+    palette: extraction,
+    pinLuminance,
+    polarity,
+    avgLuminance,
+    name: collection.name,
+    pinTitles: collection.pins.map((p) => p.title ?? ""),
+  });
+  const accents = (extraction?.accents ?? []).map((a) => ({
+    hex: a.hex,
+    oklch: { l: Number(a.oklch.l.toFixed(3)), c: Number(a.oklch.c.toFixed(3)), h: Number(a.oklch.h.toFixed(1)) },
+    pinCoverage: Number(a.pinCoverage.toFixed(3)),
+    share: Number(a.share.toFixed(4)),
+    hueFamily: a.hueFamily,
+  }));
+  const gradients = (extraction?.gradients ?? []).map((g) => ({
+    stops: g.stops.map((stop) => stop.hex),
+    kind: g.kind,
+    recurrence: g.recurrence,
+  }));
   const baseDigest = {
     slug: collection.slug,
     name: collection.name,
@@ -418,6 +465,11 @@ export async function analyzeCollectionVisuals(
     aspectProfile: { portrait, square, landscape },
     palette,
     signals,
+    form,
+    accents,
+    gradients,
+    harmony: extraction?.harmony,
+    hueDiversity: extraction ? Number(extraction.hueDiversity.toFixed(3)) : undefined,
     topDomains,
     pins: downloaded.map((d, i) => ({
       ...d.pin,

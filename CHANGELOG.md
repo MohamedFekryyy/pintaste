@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- **Board form profile (`src/taste/profile.ts`, `src/taste/materials.ts`)**: every pin is measured for gloss, specular highlights, glass, glow, depth, grain, corner radius and shape. The board is then read as a medium (`render`, `photo`, `illustration`, `ui`, `print`, `mixed`), a corner model, a material model, a depth model and a motion personality. Each choice keeps the evidence behind it, and the result is stored as `digest.form`.
+- **Recurring accents and observed gradients (`src/taste/palette.ts`)**: accents are ranked by how many pins they appear in (`pinCoverage`) instead of raw area, and gradients are recorded as hue sweeps or tonal ramps. These are stored as `digest.accents`, `digest.gradients`, `digest.harmony` and `digest.hueDiversity`.
+- **Font catalog (`src/taste/fonts-catalog.ts`, `src/taste/fonts.ts`)**: about 170 Google Fonts families with style vectors, scored against a target style derived from the board and nudged by medium. The design system records a rationale, alternates per role and a type voice (scale ratio, weights, tracking, label case).
+- **Primitive library (`src/taste/primitives.ts`)**: Signature, Materials and Controls are composed from primitives ranked against the form profile. The library includes glass squircle tiles, aura widgets, mesh and grain gradient fields, editorial plates, steel frames, lightbox apertures, flat shape sets and more. The Application scene and its copy follow the medium.
+- **Board-specific tokens**: `--taste-accent-2..5`, `--taste-accent-text`, `--taste-ground-alt` / `--taste-ink-alt` for bimodal boards, `--taste-radius-icon`, `--taste-stroke`, `--taste-shadow` / `--taste-shadow-raised`, press easing, and material tokens (`--taste-highlight`, `--taste-rim`, `--taste-glow`, `--taste-glass-bg`, `--taste-gradient`, `--taste-grain`). Material tokens are added only when the board measures that material.
+- **`alternate` and `reading` canvas pieces**: bimodal boards get an alternate-mode piece. Every starter canvas ends with a `Reading` piece listing the evidence, and its header has a `Reading:` line.
+
+### Changed
+- **Ground, accents and contrast**: the ground commits to the board's dominant mode instead of averaging dark and light pins into grey. Measured accents keep their chroma, and contrast fixes move OKLCH lightness on a separate text variant only.
+- **Rules and feels**: rules describe radii, shadows, type and motion with concrete numbers instead of restating edge and negative-space diagnostics. The archetype now names finish, corners and medium (for example `Matte Orthogonal Photographic · Daylight`).
+- **Exports**: Tailwind and W3C token exports include the extra accents, alternates, icon radius, shadows and press easing when present.
+- **Refine prompt and MCP instructions**: the prompt and instructions describe the new pieces and tokens, and tell agents to treat the form reading and starter fonts as hypotheses to confirm by eye.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added

@@ -38,7 +38,7 @@ Paste any Pinterest URL or `@handle` directly without a subcommand:
 - **Board / Section outside a project repo:** runs `sync` globally into `~/.pintaste/taste/<slug>/`.
 
 ### `pintaste sync <url-or-@handle> [options]`
-Fetches pins, stitches `source.jpg` + `.pins/`, extracts OKLCH palette & visual signals (`digest.json`), and scaffolds `taste/<slug>/index.html`.
+Fetches pins, stitches `source.jpg` + `.pins/`, measures the palette, recurring accents, gradients and per-pin materials into a form profile (`digest.json`), and scaffolds a starter canvas in `taste/<slug>/index.html` whose primitives, fonts and scene follow that profile.
 - Use `--link` to also bind to `.pintaste.json`.
 - Use `--out <dir>` to write `<dir>/<slug>/` directly.
 - Re-syncing preserves an already-refined `index.html` unless `--force` is passed.

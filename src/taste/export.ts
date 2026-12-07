@@ -29,6 +29,17 @@ function extractLeadingFontName(stack: string | undefined, fallback: string): st
   return first || fallback;
 }
 
+const COLOR_TOKEN = /^--taste-(?:ground|surface|ink|line|accent)(?:-[a-z0-9]+)*$/;
+
+/** Colour tokens in a stable order: core roles first, then accents and alternates. */
+function colorEntries(vars: Record<string, string>): Array<[string, string]> {
+  const core = ["--taste-ground", "--taste-surface", "--taste-ink", "--taste-ink-soft", "--taste-line", "--taste-accent", "--taste-accent-ink"];
+  const rest = Object.keys(vars)
+    .filter((k) => COLOR_TOKEN.test(k) && !core.includes(k))
+    .sort();
+  return [...core, ...rest].filter((k) => vars[k]).map((k) => [k, vars[k]]);
+}
+
 function isCompleteDesignSystem(ds: SynthesizedDesignSystem | undefined): ds is SynthesizedDesignSystem {
   return Boolean(
     ds &&
@@ -134,12 +145,20 @@ ${varsLines}
   }
 
   if (options.format === "tailwind") {
-    const colorVars = Object.entries(mergedVars)
-      .filter(([k]) =>
-        ["--taste-ground", "--taste-surface", "--taste-ink", "--taste-ink-soft", "--taste-line", "--taste-accent", "--taste-accent-ink"].includes(k),
-      )
+    const colorVars = colorEntries(mergedVars)
       .map(([k, v]) => `  --color-${k.replace("--taste-", "")}: ${v};`)
       .join("\n");
+    const optional = (
+      [
+        ["--radius-icon", "--taste-radius-icon"],
+        ["--shadow-taste", "--taste-shadow"],
+        ["--shadow-taste-raised", "--taste-shadow-raised"],
+        ["--ease-taste-press", "--taste-ease-press"],
+      ] as const
+    )
+      .filter(([, k]) => mergedVars[k] && mergedVars[k] !== "none" && mergedVars[k] !== "0%")
+      .map(([name, k]) => `\n  ${name}: ${mergedVars[k]};`)
+      .join("");
 
     const content = `/*
  * pintaste Tailwind v4 @theme — ${safeCssComment(fresh.digest.name)} (${safeCssComment(fresh.slug)})
@@ -155,7 +174,7 @@ ${colorVars}
   --radius-control: ${mergedVars["--taste-radius"] ?? ds.tokens["--taste-radius"]};
   --radius-panel: ${mergedVars["--taste-radius-panel"] ?? ds.tokens["--taste-radius-panel"]};
   --spacing-taste: ${mergedVars["--taste-space"] ?? ds.tokens["--taste-space"]};
-  --ease-taste: ${mergedVars["--taste-ease"] ?? ds.tokens["--taste-ease"]};
+  --ease-taste: ${mergedVars["--taste-ease"] ?? ds.tokens["--taste-ease"]};${optional}
 }
 `;
     return { slug: fresh.slug, format: "tailwind", content };
@@ -178,15 +197,12 @@ ${colorVars}
       avoid,
       googleFontsUrl: ds.googleFontsUrl,
     },
-    color: {
-      ground: { $type: "color", $value: mergedVars["--taste-ground"] },
-      surface: { $type: "color", $value: mergedVars["--taste-surface"] },
-      ink: { $type: "color", $value: mergedVars["--taste-ink"] },
-      inkSoft: { $type: "color", $value: mergedVars["--taste-ink-soft"] },
-      line: { $type: "color", $value: mergedVars["--taste-line"] },
-      accent: { $type: "color", $value: mergedVars["--taste-accent"] },
-      accentInk: { $type: "color", $value: mergedVars["--taste-accent-ink"] },
-    },
+    color: Object.fromEntries(
+      colorEntries(mergedVars).map(([k, v]) => [
+        k.replace("--taste-", "").replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()),
+        { $type: "color", $value: v },
+      ]),
+    ),
     typography: {
       displayFamily: { $type: "fontFamily", $value: displayFamily },
       bodyFamily: { $type: "fontFamily", $value: bodyFamily },
@@ -216,6 +232,7 @@ ${colorVars}
       controlRadius: { $type: "dimension", $value: mergedVars["--taste-radius"] },
       panelRadius: { $type: "dimension", $value: mergedVars["--taste-radius-panel"] },
       spacingUnit: { $type: "dimension", $value: mergedVars["--taste-space"] },
+      ...(mergedVars["--taste-radius-icon"] ? { iconRadius: { $type: "dimension", $value: mergedVars["--taste-radius-icon"] } } : {}),
     },
     motion: {
       duration: { $type: "duration", $value: mergedVars["--taste-duration"] },

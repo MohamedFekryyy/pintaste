@@ -19,13 +19,14 @@ flowchart TD
 
   Collection -->|"0 pins"| EmptyDigest["Empty Waiting Digest (pinSignature: 'empty')"]
   Collection -->|"1..25 pins"| Sheet["Contact Sheet Stitcher (sharp 4xN -> source.jpg + .pins/)"]
-  Sheet --> Analyzer["Pixel &amp; Color Analyzer (OKLCH + Sobel edges/grid/texture -> digest.json)"]
-  Analyzer --> Synth["Taste Synthesizer (WCAG contrast, Google Fonts, geometry -> designSystem)"]
+  Sheet --> Analyzer["Pixel &amp; Color Analyzer (OKLCH palette, accents, gradients, per-pin materials -> digest.json)"]
+  Analyzer --> Profile["Form Profile (medium, corners, finish, depth, polarity, evidence)"]
+  Profile --> Synth["Taste Synthesizer (mode-committed ground, measured accents, font catalog, material tokens -> designSystem)"]
 
   EmptyDigest --> Scaffolder["Canvas Scaffolder &amp; Parser (src/taste/canvas.ts)"]
   Synth --> Scaffolder
 
-  Scaffolder --> Disk["taste/&lt;slug&gt;/ (8-piece index.html, canvas.js, digest.json, source.jpg, .gitignore)"]
+  Scaffolder --> Disk["taste/&lt;slug&gt;/ (9-10 piece index.html, canvas.js, digest.json, source.jpg, .gitignore)"]
   Disk --> Store["Hierarchy Store (Project .pintaste.json &gt; Global ~/.pintaste/)"]
 
   Store --> CLI["Unified CLI (src/cli.ts)"]
@@ -34,6 +35,15 @@ flowchart TD
 ```
 
 ---
+
+## Reading a Board (`src/taste/palette.ts`, `materials.ts`, `profile.ts`, `synthesizer.ts`, `primitives.ts`)
+
+The starter canvas should look like the board it came from, so the engine reads the board before it chooses anything:
+
+1. **Measure each pin.** `materials.ts` measures gloss, specular highlights, glass, glow, depth, grain, corner radius and shape for every sampled pin. `palette.ts` separates neutrals (by area) from accents. Accents are ranked by how many pins they recur in, so a colour that appears small on many pins beats a large one on a single pin. Gradients are recorded as hue sweeps or tonal ramps.
+2. **Form one reading.** `buildFormProfile()` combines the per-pin measurements into a medium (`render`, `photo`, `illustration`, `ui`, `print`, `mixed`), a corner model (`sharp`, `soft`, `round`, `squircle`, `pill`), a material model (`matte`, `glossy`, `glass`, `grain`, `mixed`), a depth model and a motion personality. Pin titles and the collection name act only as a weak prior (22%). Boards with both dark and light pins (each at least 25%) are marked bimodal rather than averaged into a grey middle. Every choice keeps an evidence line, which the canvas prints in its `Reading` piece.
+3. **Synthesize tokens.** The ground commits to the board's dominant mode, with `--taste-ground-alt` / `--taste-ink-alt` for bimodal boards. Measured accents are kept exactly. Only `--taste-accent-text` is moved in OKLCH lightness to reach 4.5:1. Fonts come from a scored catalog, nudged by medium. Material tokens (`--taste-highlight`, `--taste-rim`, `--taste-glow`, `--taste-glass-bg`, `--taste-gradient`, `--taste-grain`) appear only when the board measures that material.
+4. **Compose the canvas.** `primitives.ts` scores each primitive against the profile with a small slug-seeded jitter, then picks a hero and supporting primitives (at most two per family). Controls come from the set that matches the corner and material model. The application scene and its copy come from the medium. Two boards with different materials therefore get different pieces, not the same layout recoloured.
 
 ## Live Pin Auto-Sync Lifecycle (`src/taste/live.ts`, `src/taste/watcher.ts`)
 
@@ -107,7 +117,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 
 | Path | Responsibility |
 | --- | --- |
-| `src/types.ts` | Core TypeScript contracts (`NormalizedPin`, `NormalizedCollection`, `PaletteSwatch`, `VisualDigest`, `LiveSyncStatus`, `ProjectBinding`, `GlobalRegistry`, `ParsedTasteCanvas`) |
+| `src/types.ts` | Core TypeScript contracts (`NormalizedPin`, `NormalizedCollection`, `PaletteSwatch`, `VisualDigest`, `FormProfile`, `AccentColor`, `DigestGradient`, `LiveSyncStatus`, `ProjectBinding`, `GlobalRegistry`, `ParsedTasteCanvas`) |
 | `src/config.ts` | Environment variable loader (`loadConfig`) with defaults for Pinterest v5, HTTP/OAuth, `PINTASTE_HOME`, `PINTASTE_TTL_SECONDS`, `PINTASTE_POLL_SECONDS`, and `PINTASTE_OPEN` |
 | `src/cli.ts` | Unified CLI (`setup`, URL shorthand, `sync`, `link`, `list`, `inspect`, `open`, `watch`, `measure`, `check`, `install-skill`, `auth`, `mcp`) |
 | `src/pinterest/url.ts` | URL, `@handle`, `pin.it`, regional domain, and `v5:board:<id>` parser + `isPinterestInput` + path-safe `toSafeSlug` |
@@ -117,9 +127,15 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/auth/tokens.ts` | `TokenCipher` (AES-256-GCM), `resolveAuthSecret`, S256 `verifyPkce`, and single-use `SpentCodes` tracker |
 | `src/auth/router.ts` | Express OAuth 2.1 endpoints (`/.well-known/*`, `/register`, `/authorize`, `/oauth/pinterest/callback`, `/token`, `/auth`, `/auth/callback`) |
 | `src/taste/contact-sheet.ts` | Concurrent pin image downloader + `sharp` 4×N numbered moodboard stitcher (`source.jpg`) + `.pins/` exporter |
-| `src/taste/analyzer.ts` | Pixel sampler via `sharp`, sRGB → OKLCH clustering, Sobel edge/grid/negative-space/texture signals (`VisualSignals`), polarity/warmth/aspect extraction |
-| `src/taste/synthesizer.ts` | WCAG-contrasted surface/ink solver, Google Fonts pairing, geometry/motion tokens, 6-step `typeScale`, concrete rules & archetype (`SynthesizedDesignSystem`) |
-| `src/taste/canvas.ts` | Full 8-piece (`source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, `application`) & empty `index.html` generator + `parseTasteCanvas()` |
+| `src/taste/analyzer.ts` | Pixel sampler via `sharp`: Sobel edge/grid/negative-space/texture signals (`VisualSignals`), per-pin material and luminance measurement, palette extraction, and the `FormProfile`; writes accents, gradients, harmony and hue diversity to the digest |
+| `src/taste/palette.ts` | Board palette extraction: neutrals by area, accents ranked by how many pins they recur in (`pinCoverage`) rather than raw area, observed gradients (hue sweeps and tonal ramps), harmony and temperature |
+| `src/taste/materials.ts` | Per-pin material measurement (gloss, specular highlights, glass, glow, depth, grain, corner radius ratio, shape class, isolated subjects) and board aggregation into medium and finish verdicts |
+| `src/taste/profile.ts` | `buildFormProfile()`: turns measured signals into one reading of the board (medium, corner model, material model, depth model, motion personality, bimodal polarity) and records the evidence behind each choice |
+| `src/taste/color.ts` | OKLCH conversion, gamut clipping and contrast helpers; contrast fixes move lightness only, so accents keep their hue and chroma |
+| `src/taste/fonts-catalog.ts` / `src/taste/fonts.ts` | A catalog of about 170 Google Fonts families with style vectors, scored against a target style derived from the board (medium, warmth, contrast, chroma, geometry); returns the pairing, a rationale, alternates and a type voice (scale ratio, weights, tracking, label case) |
+| `src/taste/synthesizer.ts` | Commits the ground to the board's dominant mode (alternate ground for bimodal boards), keeps measured accents as-is, derives text-safe accent variants, radii from the corner model, shadows from the depth model, motion from the motion personality, conditional material tokens (highlight, rim, glow, glass, gradient, grain), a 6-step `typeScale`, and concrete rules (`SynthesizedDesignSystem`) |
+| `src/taste/primitives.ts` | Library of visual primitives (glass squircle tiles, aura widgets, mesh and grain gradient fields, editorial plates, steel frames, lightbox apertures, flat shape sets and more) scored against the `FormProfile`, control sets per corner and material model, application scenes per medium, and copy per medium |
+| `src/taste/canvas.ts` | Starter canvas generator (`source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, `application`, optional `alternate`, `reading`) composed from ranked primitives, the empty `index.html` generator, and `parseTasteCanvas()` |
 | `src/taste/export.ts` | Drop-in production token exporter (`css`, Tailwind v4 `@theme`, W3C `tokens` JSON) |
 | `src/taste/refine.ts` | Optional Vision AI deep-refinement (Gemini / Anthropic / OpenAI) with zero-key prompt fallback |
 | `src/taste/store.ts` | Global registry (`~/.pintaste/registry.json`), project binding (`.pintaste.json`), and priority path resolution |
@@ -150,7 +166,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
     └── <slug>/
         ├── index.html              # Live-code extract-taste canvas (:root + rules + pieces)
         ├── canvas.js               # Interactive pan/zoom/solo canvas runtime
-        ├── digest.json             # Measured OKLCH palette, polarity, warmth, pins, pinSignature
+        ├── digest.json             # Measured palette, accents, gradients, form profile, design system, pins, pinSignature
         ├── .gitignore              # Ignores source.*, .pins/, and .check/
         ├── source.jpg              # Stitched numbered contact sheet (gitignored)
         └── .pins/                  # Individual pin JPEGs for crop/pick (gitignored)

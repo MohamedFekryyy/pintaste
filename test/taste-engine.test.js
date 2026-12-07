@@ -126,11 +126,12 @@ test("contact sheet, visual analyzer, canvas scaffolder, and canvas parser round
     assert.ok(parsedStarter);
     assert.equal(parsedStarter.status, "starter");
     assert.ok(parsedStarter.rootVars["--taste-ground"]);
-    assert.equal(parsedStarter.pieces.length, 8);
+    const starterIds = parsedStarter.pieces.map((p) => p.id);
     assert.deepEqual(
-      parsedStarter.pieces.map((p) => p.id),
+      starterIds.slice(0, 8),
       ["source", "palette", "fonts", "type-scale", "signature", "surfaces", "controls", "application"],
     );
+    assert.ok(starterIds.includes("reading"), "starter explains what was measured");
 
     // Simulate an agent refining index.html via extract-taste, then re-syncing without --force
     const refinedHtml = `<!doctype html><html><head><title>Taste · Dark Editorial</title>

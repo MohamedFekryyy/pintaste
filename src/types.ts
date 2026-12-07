@@ -83,6 +83,56 @@ export interface VisualSignals {
   geometryClass: "architectural" | "balanced" | "organic";
 }
 
+export type TasteMedium = "render" | "photo" | "illustration" | "ui" | "print" | "mixed";
+export type CornerModel = "sharp" | "soft" | "round" | "squircle" | "pill";
+export type MaterialModel = "matte" | "glossy" | "glass" | "grain" | "mixed";
+export type DepthModel = "flat" | "contact" | "soft" | "layered";
+export type MotionPersonality = "spring" | "daylight" | "drift" | "crisp";
+
+/**
+ * Board-level form reading derived from measured material, shape, palette and
+ * medium signals. Drives tokens, primitive selection and canvas composition.
+ */
+export interface FormProfile {
+  medium: TasteMedium;
+  mediumWeights: Record<TasteMedium, number>;
+  cornerModel: CornerModel;
+  cornerRadiusRatio: number;
+  materialModel: MaterialModel;
+  depthModel: DepthModel;
+  motion: MotionPersonality;
+  gloss: number;
+  glow: number;
+  glass: number;
+  gradient: number;
+  grain: number;
+  depth: number;
+  flatness: number;
+  hueDiversity: number;
+  isolation: number;
+  bimodal: boolean;
+  primaryMode: "light" | "dark";
+  /** Short human-readable evidence lines explaining each reading. */
+  evidence: string[];
+}
+
+export interface AccentColor {
+  hex: string;
+  oklch: OklchColor;
+  /** Fraction of sampled pins in which this hue family appears (0..1). */
+  pinCoverage: number;
+  share: number;
+  hueFamily: string;
+}
+
+export interface DigestGradient {
+  /** Hex stops in order along the observed ramp. */
+  stops: string[];
+  kind: "hue-sweep" | "tonal";
+  /** Number of pins showing a similar ramp. */
+  recurrence: number;
+}
+
 export interface FontRoleSpec {
   family: string;
   weights: number[];
@@ -113,6 +163,14 @@ export interface SynthesizedDesignSystem {
     mono: FontRoleSpec;
   };
   typeScale: TypeScaleStep[];
+  /** Board-level form reading the system was built from (absent on legacy digests). */
+  form?: FormProfile;
+  /** Why each typeface was chosen, plus runner-up families per role. */
+  typography?: {
+    rationale: string;
+    drivers: string[];
+    alternates: Record<"display" | "body" | "mono", string[]>;
+  };
   geometry: {
     controlRadiusPx: number;
     panelRadiusPx: number;
@@ -145,6 +203,12 @@ export interface VisualDigest {
   };
   palette: PaletteSwatch[];
   signals?: VisualSignals;
+  form?: FormProfile;
+  accents?: AccentColor[];
+  gradients?: DigestGradient[];
+  /** Measured colour relationship between accents (e.g. iridescent, analogous, neutral-with-pop). */
+  harmony?: string;
+  hueDiversity?: number;
   designSystem?: SynthesizedDesignSystem;
   topDomains: Array<{ domain: string; count: number }>;
   pins: NormalizedPin[];

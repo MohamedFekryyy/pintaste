@@ -21,7 +21,7 @@
 ## Starter vs. Refined Canvas Lifecycle
 
 `parseTasteCanvas()` (`src/taste/canvas.ts`) inspects `taste/<slug>/index.html` and classifies it as:
-- **`starter`**: Created automatically by `pintaste sync` or `pintaste link`. Contains `Status: starter`, WCAG-contrasted `:root` tokens, Google Fonts pairing, measured `VisualSignals` (edge density, grid linearity, negative space, contrast spread, texture), and **8 live pieces** (`source`, `palette`, `fonts`, `type-scale`, `signature`, `surfaces`, `controls`, `application`) — or a waiting placeholder if the board has 0 pins. On live re-syncs, starter canvases update automatically.
+- **`starter`**: Created automatically by `pintaste sync` or `pintaste link`. Contains `Status: starter`, a `Reading:` line (the board's medium, corners, finish and mode), WCAG-contrasted `:root` tokens, a scored Google Fonts pairing, and **9–10 live pieces**: `source`, `palette` (neutrals, accents ranked by pin recurrence, observed gradients), `fonts` (with rationale and alternates), `type-scale`, `signature`, `surfaces` (shown as `Materials`), `controls`, `application`, `alternate` (bimodal boards only) and `reading` (the evidence behind each choice). Signature, Materials and Controls are composed from primitives ranked against the board's form profile, and the Application scene follows its medium. A board with 0 pins gets a waiting placeholder instead. On live re-syncs, starter canvases update automatically.
 - **`refined`**: Once a designer or agent removes `Status: starter` (manually or via `pintaste refine`) on a canvas containing `<template>` pieces, `pintaste` marks it `refined`.
   - **Refined canvas protection:** Adding pins on Pinterest updates `source.jpg` and `digest.json` **without overwriting your refined `index.html`** (unless `--force` is passed). Instead, `liveStatus.canvasDriftNote` alerts the agent that new pins arrived or the palette shifted.
 
@@ -37,8 +37,10 @@
      pintaste measure crop taste/<slug>/.pins/01-*.jpg 80,120,300,180 /tmp/crop.png
      pintaste measure pick taste/<slug>/.pins/01-*.jpg 50,50 180,90
      ```
-2. **Write 4–12 role-named `:root` variables:**
-   `--taste-ground`, `--taste-surface`, `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-sans`, `--taste-serif`, `--taste-radius`, `--taste-ease`.
+2. **Keep the role-named `:root` variables and correct them by eye:**
+   - Core: `--taste-ground`, `--taste-surface`, `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-accent-text`, `--taste-display`, `--taste-sans`, `--taste-mono`, `--taste-radius`, `--taste-radius-panel`, `--taste-ease`.
+   - Board-specific tokens: the starter adds these only when the board measured them, so keep them when they fit and delete them when they don't. They include `--taste-accent-2..5`, `--taste-ground-alt` / `--taste-ink-alt`, `--taste-radius-icon`, `--taste-stroke`, `--taste-shadow`, `--taste-highlight`, `--taste-rim`, `--taste-glow`, `--taste-glass-bg`, `--taste-gradient` and `--taste-grain`.
+   - The starter's fonts come from a scored catalog. Check them against the letterforms in the pins, and swap to one of the listed alternates (or a better open-licence match) when they read wrong.
 3. **Update the `TASTE` header comment** (remove `Status: starter`):
    - `Feels:` one plain-English line describing the moodboard's aesthetic character.
    - `Rules:` 3–6 one-line rules (`<= 130` chars), each with a concrete number (weights, tracking, shares/ratios like `≈ 45% width`, radii, transition durations).
