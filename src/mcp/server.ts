@@ -42,7 +42,7 @@ Zero-setup & live sync:
 Visual inspection:
 - Call taste_get_moodboard to view the stitched numbered contact sheet (source.jpg) as an image block.
 - Call taste_get_collection to inspect the extracted palette, polarity, :root CSS tokens, header rules, and canvas pieces.
-- First sync generates a starter 8-piece canvas (Source, Palette, Fonts, Type scale, Signature, Surfaces, Controls, Application). If a collection's canvas status is 'starter', run the extract-board-taste prompt to replace/refine those pieces in index.html using bespoke CSS/SVG craft, then verify with taste_check_canvas.
+- First sync generates a starter canvas (Source, Palette, Fonts, Type scale, Signature, Materials, Controls, Application, an Alternate mode piece for bimodal boards, and a Reading piece). Its pieces, fonts and tokens follow a measured form profile (medium, corners, finish, depth); treat that reading as a hypothesis and correct it by eye. If a collection's canvas status is 'starter', run the extract-board-taste prompt to replace/refine those pieces in index.html using bespoke CSS/SVG craft, then verify with taste_check_canvas.
 
 Showing the canvas:
 - When a sync creates a new canvas, the server opens taste/<slug>/index.html in the user's default browser and reports \`canvasOpen: { opened, reason }\` next to \`canvasPath\`.

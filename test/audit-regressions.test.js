@@ -31,6 +31,7 @@ import {
 } from "../dist/taste/store.js";
 import { syncPinterestSource } from "../dist/taste/sync.js";
 import { contrastRatio, synthesizeDesignSystem } from "../dist/taste/synthesizer.js";
+import { deriveTargetStyle } from "../dist/taste/fonts.js";
 import { startCollectionWatcher } from "../dist/taste/watcher.js";
 
 const execFileAsync = promisify(execFile);
@@ -201,6 +202,13 @@ test("WCAG AA >= 4.5:1 guaranteed on #e61e30 dark polarity & font selection uses
     densityClass: "balanced",
     geometryClass: "balanced",
   };
+  // Keyword hints must match whole words: "ui" inside "Fruit" and "type" inside "Prototype"
+  // must not move the typographic target away from a plainly named board.
+  const target = (name) =>
+    deriveTargetStyle({ slug: "same", name, pinTitles: ["Still Life"], polarity: "light", warmth: "neutral", avgLuminance: 0.72, avgChroma: 0.06, ...neutralSignals });
+  assert.deepEqual(target("Fruit Still Life"), target("Plain Still Life"));
+  assert.deepEqual(target("Prototype Furniture"), target("Plain Furniture"));
+  assert.notDeepEqual(target("UI dashboard"), target("Plain Still Life"));
   const fruitDs = synthesizeDesignSystem(
     {
       name: "Fruit Still Life",
@@ -215,23 +223,8 @@ test("WCAG AA >= 4.5:1 guaranteed on #e61e30 dark polarity & font selection uses
     },
     neutralSignals,
   );
-  assert.equal(fruitDs.fonts.display.family, "Syne");
-
-  const protoDs = synthesizeDesignSystem(
-    {
-      name: "Prototype Furniture",
-      polarity: "light",
-      avgLuminance: 0.72,
-      avgChroma: 0.06,
-      warmth: "neutral",
-      aspectProfile: { portrait: 0, square: 1, landscape: 0 },
-      palette: [{ hex: "#f5f5f4", oklch: { l: 0.96, c: 0.01, h: 0 }, share: 100, roleHint: "ground" }],
-      pins: [{ id: "1", title: "Chair", description: "", url: "u", imageUrl: "i", thumbUrl: "t" }],
-      sampledCount: 1,
-    },
-    neutralSignals,
-  );
-  assert.equal(protoDs.fonts.display.family, "Syne");
+  assert.ok(fruitDs.fonts.display.family);
+  assert.ok(contrastRatio(fruitDs.tokens["--taste-ink"], fruitDs.tokens["--taste-ground"]) >= 4.5);
 });
 
 test("Export blocks CSS comment breakout, emits real font names in W3C tokens, and rejects corrupt digests", async () => {

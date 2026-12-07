@@ -50,8 +50,8 @@ Choose whichever interface your agent runtime supports (both share the exact sam
 When `pintaste sync` or `pintaste link` runs, it generates:
 - `taste/<slug>/source.jpg` — a numbered (`01`..`25`) stitched contact sheet of the collection's pins
 - `taste/<slug>/.pins/` — full-res individual pins (both gitignored via `.gitignore`)
-- `taste/<slug>/digest.json` — measured OKLCH/hex palette shares, polarity, warmth, VisualSignals, SynthesizedDesignSystem, and aspect profile
-- `taste/<slug>/index.html` + `canvas.js` — an 8-piece starter canvas (`Source`, `Palette`, `Fonts`, `Type scale`, `Signature`, `Surfaces`, `Controls`, `Application`) derived deterministically from the pins
+- `taste/<slug>/digest.json` — measured palette shares, recurring accents (`accents[].pinCoverage`), observed gradients, polarity, warmth, VisualSignals, the form profile (`form`: medium, corner/material/depth models, bimodal flag, evidence), SynthesizedDesignSystem, and aspect profile
+- `taste/<slug>/index.html` + `canvas.js` — a starter canvas derived deterministically from the pins: `Source`, `Palette`, `Fonts`, `Type scale`, `Signature`, `Materials`, `Controls`, `Application`, an `Alternate` mode piece for bimodal boards, and a `Reading` piece listing the evidence. Its header carries a `Reading:` line such as `Matte Orthogonal Photographic · Daylight`
 
 **Showing the canvas to the user:** a sync that creates a new canvas opens `index.html` in the user's default browser and reports `canvasOpen: { opened, reason }` (CLI `--json` and MCP results). If `opened` is `true`, say it is open and do not open it again. If it is `false` for a new canvas (remote server, SSH, CI, or `PINTASTE_OPEN=never`), show `canvasPath` with your own preview or browser tool when you have one, otherwise give the user the path or `pintaste open <slug>`.
 
@@ -66,7 +66,10 @@ If `taste/<slug>/index.html` is still marked `Status: starter`, refine and upgra
 - Identify fonts by letterforms (or pick the closest open-licence swap and record under `Swaps:`; never copy proprietary font files).
 
 ### 2. Write the `:root` Values & Header Rules
-- Keep 4–12 role-named CSS custom properties in `:root`: `--taste-ground`, `--taste-surface`, `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-sans`, `--taste-serif` (if used), `--taste-radius`, `--taste-ease`.
+- Keep the role-named CSS custom properties in `:root` (`--taste-ground`, `--taste-surface`, `--taste-ink`, `--taste-ink-soft`, `--taste-line`, `--taste-accent`, `--taste-accent-text`, `--taste-display`, `--taste-sans`, `--taste-mono`, `--taste-radius`, `--taste-radius-panel`, `--taste-ease`). Keep the board-specific tokens the starter added (extra accents, `-alt` mode colours, `--taste-highlight`, `--taste-rim`, `--taste-glass-bg`, `--taste-gradient`, `--taste-grain` and so on) only where your own reading agrees with them.
+- Treat the starter's `Reading:` line and `Reading` piece as a hypothesis. If the pins say otherwise (for example print grain read as photo), correct the header and pieces.
+- Accents in the starter are measured values. Keep their chroma, and use `--taste-accent-text` (lightness-adjusted) for text on the ground.
+- The starter's fonts were scored from measurements, not identified. Check them against the letterforms, and swap to one of the listed alternates or a closer open-licence face when they read wrong.
 - Update the top HTML comment (`TASTE · <Name>`) and remove `Status: starter`:
   - `Feels:` one plain-English line describing the moodboard's visual character.
   - `Rules:` 3–6 one-line rules (≤ 130 chars each), **each containing a concrete number** (type sizes/tracking, ink/ground contrast, proportions as shares/relations like `≈ 45% width`, radii, motion timing). Only include rules a capable model would otherwise get wrong.

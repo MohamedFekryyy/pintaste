@@ -18,8 +18,8 @@ the problem with normal pinterest integrations is two-fold. first, existing pint
 ```mermaid
 flowchart LR
   P["Pinterest Profile / Board / Section"] -->|"Public HTML + RSS (0 auth) or API v5"| L["Live Diff (TTL + pinSignature)"]
-  L -->|"Changed or First Sync"| V["Visual Engine (sharp contact sheet + OKLCH + Sobel)"]
-  V --> C["taste/<slug>/ (8-piece index.html, digest.json, source.jpg)"]
+  L -->|"Changed or First Sync"| V["Visual Engine (contact sheet, OKLCH palette, materials, form profile)"]
+  V --> C["taste/<slug>/ (starter canvas index.html, digest.json, source.jpg)"]
   L -->|"Unchanged / Within TTL"| C
   C --> A1["CLI (pintaste)"]
   C --> A2["Portable Skill (.agents/skills/pintaste)"]
@@ -37,15 +37,19 @@ Public boards, sections, and profiles require zero credentials. The public clien
 
 If you need secret or private boards, pass `PINTEREST_ACCESS_TOKEN` (or `PINTEREST_APP_ID` + `PINTEREST_APP_SECRET`). The v5 client (`src/pinterest/v5-client.ts`) and stateless OAuth 2.1 proxy (`src/auth/router.ts`, AES-256-GCM sealed tokens with PKCE `S256`) unlock `v5:board:<id>` and secret boards using the exact same downstream visual pipeline.
 
-### 2. Visual measurement and 8-piece canvas synthesis
+### 2. Visual measurement and starter canvas synthesis
 First sync samples up to 25 pins concurrently (with HTTPS host verification on `pinimg.com`/`pinterest.com`, EXIF orientation correction, and bad-image skipping), stitches a numbered 4xN contact sheet (`source.jpg`), and writes normalized high-res copies to `.pins/`.
 
-From those pixels, `src/taste/analyzer.ts` and `src/taste/synthesizer.ts` measure:
-- Perceptual OKLCH color clusters with proportional area shares (`ground`, `surface`, `ink`, `muted`, `accent`).
-- 64x64 Sobel edge density (`edgeDensity`), 90-degree orthogonal axis ratio (`gridLinearity`), calm-pixel negative space ratio (`negativeSpaceRatio`), p90-to-p10 luminance spread (`contrastSpread`), and calm-zone surface grain (`textureEnergy`).
-- Automatic WCAG AA contrast solving (`>= 4.5:1` for `ink` and `accentInk`), Google Fonts pairing, geometry/motion tokens (`--taste-radius`, `--taste-radius-panel`, `--taste-space`, `--taste-ease`, `--taste-duration`), a 6-step `typeScale`, and explicit `Feels / Rules / Avoid` guardrails.
+From those pixels, the taste engine in `src/taste/` measures:
+- **Palette:** neutrals by area, accents ranked by how many pins they recur in (so a small colour that shows up on half the board beats one big swatch), observed gradients, harmony and temperature.
+- **Materials per pin:** gloss and specular highlights, glass, glow, depth, grain, corner radius ratio and shape class (squircle, pill, sharp, rounded, organic).
+- **Structure:** 64x64 Sobel edge density, orthogonal axis ratio, negative space, luminance spread and surface grain.
 
-Instead of leaving you with an empty starter shell, first sync immediately scaffolds an **8-piece live-code `extract-taste` canvas** in `taste/<slug>/index.html`: `Source`, `Palette`, `Fonts`, `Type scale`, `Signature`, `Surfaces`, `Controls` (with real `:hover`, `:active`, `:focus-visible`, and `prefers-reduced-motion` rules), and an original `Application` study built from the extracted tokens.
+These become one **form profile**: the medium (`render`, `photo`, `illustration`, `ui`, `print`, `mixed`), corner model, finish, depth and motion personality, each with the evidence that decided it. Boards with both dark and light pins are kept bimodal instead of averaged into grey.
+
+The synthesizer then commits the ground to the board's dominant mode, keeps measured accents at their measured chroma (only a separate `--taste-accent-text` is lightened or darkened for 4.5:1 contrast), and picks fonts from a scored catalog of about 170 Google Fonts families. Radii, shadows and motion follow the profile. Material tokens such as `--taste-highlight`, `--taste-rim`, `--taste-glass-bg`, `--taste-gradient` and `--taste-grain` appear only when the board actually has that material. The output also includes a 6-step `typeScale` and `Feels / Rules / Avoid` guardrails with concrete numbers.
+
+First sync immediately scaffolds a **live-code `extract-taste` canvas** in `taste/<slug>/index.html`: `Source`, `Palette`, `Fonts` (with the rationale and alternates), `Type scale`, `Signature`, `Materials`, `Controls` (with real `:hover`, `:active`, `:focus-visible` and `prefers-reduced-motion` rules), an `Application` scene for the board's medium, an `Alternate` mode piece for bimodal boards, and a `Reading` piece with the evidence. Signature, Materials and Controls are composed from a primitive library (glass squircle tiles, mesh and grain gradient fields, editorial plates, steel frames, lightbox apertures and more) ranked against the profile, so a glossy icon board and a matte interiors board produce different pieces.
 
 ### 3. Profile vs. project precedence
 `pintaste` keeps your personal aesthetic separate from individual codebases. Resolution follows strict priority (`src/taste/store.ts`):
@@ -109,7 +113,7 @@ pintaste @<username>
 # (a newly created canvas opens in your browser; add --no-open to skip)
 pintaste https://www.pinterest.com/<username>/<project-board>/
 
-# Inspect tokens & rules, open the 8-piece canvas in your browser, export, refine, or watch live
+# Inspect tokens & rules, open the canvas in your browser, export, refine, or watch live
 pintaste inspect
 pintaste open
 pintaste export --format tailwind
@@ -121,41 +125,48 @@ pintaste watch
 
 ## Real output
 
-Running `pintaste inspect interior` on a 6-pin architectural board outputs:
+Running `pintaste inspect interior` on a 6-pin board of concrete-and-steel interiors outputs:
 
 ```text
 Collection: Interior (project)
 Status:     starter
-Feels:      daylight architectural grid; cool tone (lum 0.628), 47% calm negative space, 56% orthogonal edge alignment
+Feels:      Photographic: matte surfaces under natural light, hard orthogonal edges, flat planes and a restrained neutral palette; light ground.
 Rules:
-  - Ground #ccc9c7 (40% field) with #4b3e2a ink (6.3:1 contrast) and #0e8c90 accent (3% max)
-  - Display in Space Grotesk 500 at 38/40 (-0.03em); UI body Inter 14/22
-  - Geometry: 2px controls, 4px panels, 1px hairline borders, 20px base rhythm
-  - Composition: keep ~47% breathing room; align containers on crisp 90deg structural rules
-  - Motion: 180ms cubic-bezier(.16,1,.3,1), subtle <= 4px shift or color-only hover
-Avoid:      heavy dark drop shadows or muddy low-contrast grey text; overusing #0e8c90 accent above 10% viewport area; pill-shaped 999px containers or soft bubbly shadows
-Palette:    #ccc9c7 (ground 40%), #857e77 (muted 28%), #1f4843 (ink 23%), #4b3e2a (muted 4%), #16d8dd (accent 3%), #139087 (muted 2%)
-Pieces (8): source, palette, fonts, type-scale, signature, surfaces, controls, application
+  - Ground #e7e8e5, ink #0f1b16 14.4:1; no accent hue: emphasis from ink, weight, scale
+  - Display Archivo 400 46px, ratio 1.25; body Public Sans 15px; labels Fragment Mono caps
+  - Corners: square edges; 0px controls, 0px panels
+  - Depth from colour and tone, 0 drop shadows: planes stay flat
+  - Keep ~47% of each view as calm ground; one focal object per view
+  - Motion: slow daylight fades on opacity and background; no bounce or lift, 480ms
+Avoid:      rounded cards, pills and soft SaaS drop shadows; glossy highlights, glass effects and neon glow; introducing saturated colour the board does not have
+Palette:    #d2d3cf (ground 25%), #adbfbe (surface 25%), #0f1b16 (ink 9%), #a6a39d (muted 21%), #89877f (muted 20%)
+Pieces (9): source, palette, fonts, type-scale, signature, surfaces, controls, application, reading
 ```
 
-And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailwind v4 `@theme` block (or `--format css` for custom properties + helper classes, or `--format tokens` for W3C Design Tokens JSON):
+A glossy 3D icon board reads very differently from the same engine: `Luminous Squircle 3D Render · Bimodal · Dark Primary`, Sora / Geist / Geist Mono, a committed dark ground with a light alternate, five measured accents, 12px controls with 55px squircle panels, and spring motion.
+
+And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailwind v4 `@theme` block (or `--format css` for every custom property plus helper classes, or `--format tokens` for W3C Design Tokens JSON). Extra accents, alternates, icon radius and shadows are included when the board has them:
 
 ```css
 @theme {
-  --color-ground: #ccc9c7;
-  --color-surface: #e6e4e2;
-  --color-ink: #4b3e2a;
-  --color-ink-soft: #7c7366;
-  --color-line: rgba(0,0,0,.11);
-  --color-accent: #0e8c90;
+  --color-ground: #e7e8e5;
+  --color-surface: #adbfbe;
+  --color-ink: #0f1b16;
+  --color-ink-soft: #616965;
+  --color-line: rgba(15,27,22,0.11);
+  --color-accent: #0f1b16;
   --color-accent-ink: #ffffff;
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --radius-control: 2px;
-  --radius-panel: 4px;
-  --spacing-taste: 20px;
-  --ease-taste: cubic-bezier(.16,1,.3,1);
+  --color-accent-text: #0f1b16;
+  --color-line-strong: rgba(15,27,22,0.22);
+  --font-display: "Archivo", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Fragment Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-control: 0px;
+  --radius-panel: 0px;
+  --spacing-taste: 22px;
+  --ease-taste: cubic-bezier(.25,.1,.25,1);
+  --shadow-taste-raised: 0 1px 0 rgba(25,28,16,0.06);
+  --ease-taste-press: cubic-bezier(.25,.1,.25,1);
 }
 ```
 

@@ -491,7 +491,7 @@ test("E2E Case 8: Real CLI subprocesses (list, inspect, export, refine, auth, --
       "cache",
       "--json",
     ]);
-    assert.equal(JSON.parse(inspOut).canvas.pieces.length, 8);
+    assert.ok(JSON.parse(inspOut).canvas.pieces.length >= 8);
 
     const exportFile = join(tmp, "tokens.css");
     await runCli(["export", "--format", "css", "--dir", projectDir, "--out", exportFile]);
@@ -657,7 +657,7 @@ test("E2E Case 11: Empty 0-pin public board -> live population on first pin", as
       fetchImpl: mockFetch,
     });
     assert.equal(populated.digest.sampledCount, 1);
-    assert.equal(populated.canvas.pieces.length, 8);
+    assert.ok(populated.canvas.pieces.length >= 8);
     assert.equal(existsSync(populated.paths.sheetPath), true);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -799,7 +799,7 @@ test("E2E Case 15: Prompt-injection, XSS escaping, and path-traversal defense", 
   }
 });
 
-test("E2E Case 16: Real headless Chrome extract-taste check passes on 8-piece starter canvas", async (t) => {
+test("E2E Case 16: Real headless Chrome extract-taste check passes on the starter canvas", async (t) => {
   const chrome = findChromeLocal();
   if (!chrome) {
     t.skip("No Chrome/Chromium binary installed in this environment");
