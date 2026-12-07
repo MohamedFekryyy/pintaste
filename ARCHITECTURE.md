@@ -134,6 +134,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/mcp/http.ts` | Stateless Streamable HTTP Express server (`/mcp`, `/health`, OAuth 2.1) |
 | `assets/extract-taste/` | Vendored MIT `canvas.js`, `index.template.html`, `measure.mjs`, and `UPSTREAM_SKILL.md` from `ibelick/skills` |
 | `skills/pintaste/SKILL.md` | Agent-agnostic progressive-disclosure skill combining Pinterest sync + `extract-taste` |
+| `server.json` | MCP Registry metadata (`io.github.MohamedFekryyy/pintaste`): npm package, `npx pintaste mcp` stdio launch, optional env vars; kept in sync with `package.json` by `test/release-metadata.test.js` |
 
 ---
 

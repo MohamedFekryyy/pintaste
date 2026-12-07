@@ -1,0 +1,48 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.MohamedFekryyy/pintaste",
+  "title": "pintaste",
+  "description": "Pinterest MCP server: turn public Pinterest boards into design tokens and a live taste canvas.",
+  "repository": {
+    "url": "https://github.com/MohamedFekryyy/pintaste",
+    "source": "github"
+  },
+  "version": "0.3.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "pintaste",
+      "version": "0.3.2",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PINTASTE_TTL_SECONDS",
+          "description": "Seconds a synced collection stays fresh before reads re-check Pinterest (default 60).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "PINTASTE_POLL_SECONDS",
+          "description": "Background polling interval in seconds for resource update notifications (default 0, off).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "PINTEREST_ACCESS_TOKEN",
+          "description": "Optional Pinterest API v5 token, only needed for secret or private boards.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

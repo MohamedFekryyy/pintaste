@@ -1,9 +1,10 @@
 {
   "name": "pintaste",
-  "version": "0.3.1",
-  "description": "Agent-agnostic designer taste extraction and live delivery from Pinterest profiles and collections — CLI, thin Taste MCP server, and portable SKILL.md with extract-taste.",
+  "version": "0.3.2",
+  "mcpName": "io.github.MohamedFekryyy/pintaste",
+  "description": "Pinterest MCP server, CLI, and agent skill that turns any public Pinterest profile, board, or section into design taste for coding agents: palette, tokens, and a live-code canvas. No API key.",
   "license": "MIT",
-  "author": "MohamedFekryyy",
+  "author": "Fekry Aiad (https://github.com/MohamedFekryyy)",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -39,6 +40,9 @@
   },
   "keywords": [
     "pinterest",
+    "pinterest-mcp",
+    "pinterest-board",
+    "model-context-protocol",
     "taste",
     "design",
     "design-tokens",
