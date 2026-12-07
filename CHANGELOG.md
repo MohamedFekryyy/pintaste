@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-07
 
 ### Added
 - **Board form profile (`src/taste/profile.ts`, `src/taste/materials.ts`)**: every pin is measured for gloss, specular highlights, glass, glow, depth, grain, corner radius and shape. The board is then read as a medium (`render`, `photo`, `illustration`, `ui`, `print`, `mixed`), a corner model, a material model, a depth model and a motion personality. Each choice keeps the evidence behind it, and the result is stored as `digest.form`.
