@@ -32,6 +32,9 @@ flowchart TD
   Store --> CLI["Unified CLI (src/cli.ts)"]
   Store --> Skill["Portable Skill (skills/pintaste/SKILL.md)"]
   Store --> MCP["Thin Taste MCP (src/mcp/server.ts)"]
+  Disk <--> Review["Review Page (src/taste/review.ts + assets/review/review.js)"]
+  Review -->|"comments.json"| MCP
+  MCP -->|"taste_update_tokens: :root + designSystem together"| Disk
 ```
 
 ---
@@ -82,6 +85,33 @@ sequenceDiagram
 ```
 
 When `pintaste watch` runs in the terminal or `PINTASTE_POLL_SECONDS > 0` is configured for `pintaste-mcp`, `startCollectionWatcher()` runs `ensureFreshCollection(..., { refresh: "force" })` on an interval without overlapping ticks. In `stdio` MCP mode, detected changes emit `notifications/resources/updated` (for `digest` and `canvas`) and `notifications/resources/list_changed`.
+
+---
+
+## Comment Mode (`src/taste/comments.ts`, `src/taste/review.ts`, `assets/review/review.js`)
+
+People comment on pieces of their board; their agent applies each comment to `index.html` and `digest.json` together.
+
+```mermaid
+sequenceDiagram
+  participant P as Person (review page)
+  participant R as Review server (127.0.0.1)
+  participant F as taste/<slug>/
+  participant A as Agent (MCP)
+  P->>R: POST /__pintaste/api/comments
+  R->>F: comments.json (status open)
+  A->>F: taste_get_comments → status working, snapshot to .history/
+  A->>F: taste_update_tokens → :root in index.html + designSystem in digest.json, overrides recorded
+  A->>F: edits <template> pieces directly (optional)
+  A->>F: taste_resolve_comments → status applied, revision + 1, batch into history
+  R-->>P: /state poll (1.5s): reloads on new index.html, shows reply + diff + version
+  P->>R: POST /__pintaste/api/undo → restore snapshot, status reverted
+```
+
+- **State:** `comments.json` holds `revision` (board version), `comments[]` (`open` → `working` → `applied` / `declined`, or `reverted` after undo), the open `batch` (snapshot id plus changes recorded while it is open), `history` (last 20 applied batches) and `overrides`.
+- **Overrides:** token, rule and avoid edits made through comments are stored once and re-applied by `writeTasteCanvasDirectory()` whenever a sync rebuilds `digest.json`. A starter canvas with applied comments is protected from regeneration (`hasAppliedComments()` in `sync.ts` and `live.ts`), like a refined one.
+- **Board edits:** `setRootTokensInHtml()` rewrites a token in the first `:root` that declares it, or adds it to the `:root` with the most `--taste-*` tokens; scoped overrides and the `--canvas*` chrome are left alone.
+- **Review page:** `review.ts` serves the taste folder with `review.js` injected before `</body>`; `canvas.js` stays the vendored original. `review.js` adds a comment button to each `.tc-bar` and renders the panel inside a shadow root.
 
 ---
 
@@ -142,11 +172,13 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/taste/sync.ts` | End-to-end `syncPinterestSource()` orchestrator, `computePinSignature()`, and `makeEmptyVisualDigest()` |
 | `src/taste/live.ts` | `ensureFreshCollection()`, `diffPins()`, `isDigestStale()`, and `resolveDefaultSlug()` |
 | `src/taste/watcher.ts` | Non-overlapping interval polling (`startCollectionWatcher`) |
+| `src/taste/comments.ts` | Comment mode state (`comments.json`): add/remove/claim/resolve, `applyTasteEdits()` (canvas `:root` + `digest.json` together), overrides re-applied after syncs, `.history/` snapshots and `undoLatest()` |
+| `src/taste/review.ts` | Local review server for `pintaste review` / `taste_open_review`: serves the taste folder on `127.0.0.1` with `assets/review/review.js` injected, and the `/__pintaste/api` state, comment, delete and undo endpoints |
 | `src/taste/open.ts` | Canvas auto-open policy (`auto` / `always` / `never`), per-platform opener command, and `openCanvasIfWanted()` used by `syncPinterestSource()` when the CLI or MCP server passes a policy |
 | `src/setup/mcp-clients.ts` | Client detection & safe JSON merge for Claude Desktop, Cursor, Windsurf, and Antigravity |
 | `src/setup/wizard.ts` | Interactive & `--yes` setup wizard (`runSetupWizard`) |
 | `src/skill/install.ts` | Portable `SKILL.md` + `extract-taste` runtime installer (`--project` / `--global` / `--agents-md`) |
-| `src/mcp/server.ts` | Thin Taste MCP server registering 9 tools, 3 `taste://` resources, and 2 prompts |
+| `src/mcp/server.ts` | Thin Taste MCP server registering 13 tools (including comment mode), 3 `taste://` resources, and 3 prompts |
 | `src/mcp/stdio.ts` | Executable `stdio` MCP transport + optional `PINTASTE_POLL_SECONDS` resource-update notifications |
 | `src/mcp/http.ts` | Stateless Streamable HTTP Express server (`/mcp`, `/health`, OAuth 2.1) |
 | `assets/extract-taste/` | Vendored MIT `canvas.js`, `index.template.html`, `measure.mjs`, and `UPSTREAM_SKILL.md` from `ibelick/skills` |
@@ -167,9 +199,11 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
         ├── index.html              # Live-code extract-taste canvas (:root + rules + pieces)
         ├── canvas.js               # Interactive pan/zoom/solo canvas runtime
         ├── digest.json             # Measured palette, accents, gradients, form profile, design system, pins, pinSignature
-        ├── .gitignore              # Ignores source.*, .pins/, and .check/
+        ├── comments.json           # Board comments, agent replies and changes, revision, overrides (comment mode)
+        ├── .gitignore              # Ignores source.*, .pins/, .check/, and .history/
         ├── source.jpg              # Stitched numbered contact sheet (gitignored)
-        └── .pins/                  # Individual pin JPEGs for crop/pick (gitignored)
+        ├── .pins/                  # Individual pin JPEGs for crop/pick (gitignored)
+        └── .history/               # Snapshots for undoing applied comments (gitignored)
 ```
 
 ### Global Home (`~/.pintaste/`, override via `PINTASTE_HOME`)
@@ -194,5 +228,6 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 - **Path Traversal & Slug Confinement:** Collection/board/section names pass through `toSafeSlug()` (max 80 chars, `[a-z0-9-]+`), `resolveCollectionPaths()` enforces `isSafeCollectionSlug()` and root containment (`<project>/taste/`, `PINTASTE_HOME/taste/`), and image downloads in `contact-sheet.ts` restrict real-network fetches to HTTPS `pinterest.com`/`pinimg.com` hosts.
 - **Untrusted Data Isolation:** Pinterest titles, descriptions, links, and domains are HTML-escaped in starter canvases (including inside comments and CSS exports), stripped of `--`, and explicitly marked as untrusted data in both `SKILL.md` and MCP server instructions.
 - **Concurrency & Atomic Storage:** `store.ts` and `canvas.ts` use directory locks and atomic temp-file renames when updating `registry.json`, `.pintaste.json`, and `digest.json`.
+- **Review Page Isolation:** `review.ts` listens on `127.0.0.1` only, answers only `127.0.0.1:<port>` / `localhost:<port>` hosts (no DNS rebinding), refuses writes with a foreign `Origin` or a non-JSON body (no cross-site posts), caps bodies at 16 KB, never serves dotfiles or paths outside the taste folder, and renders all comment text with `textContent`. `applyTasteEdits()` accepts only `--taste-*` names and plain CSS values (no `;`, `{`, `}`, `<`, `>` or newlines), so a comment cannot inject markup or rules into the canvas.
 - **Reference Asset Hygiene:** `taste/<slug>/.gitignore` and root `.gitignore` exclude `source.*`, `.pins/`, and `.check/` so third-party reference imagery is never committed to git.
 - **Zero-Persistence Hosting:** Remote HTTP OAuth seals tokens client-side with AES-256-GCM; no user tokens are written to disk on the server, and Express returns structured JSON error responses without stack traces.

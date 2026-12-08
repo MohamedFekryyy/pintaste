@@ -58,6 +58,14 @@ Checks freshness according to `--refresh` (default `auto`), prints live delta no
 ### `pintaste open [slug] [--dir <repo>]`
 Opens `taste/<slug>/index.html` in the default browser (`open` on macOS, `xdg-open` on Linux, `explorer.exe` on Windows). Defaults to the active project/profile collection if `[slug]` is omitted.
 
+### `pintaste review [slug] [--port 4317] [--no-open] [--dir <repo>] [--json]`
+Opens the board for comments. Starts a local review server on `127.0.0.1` (port `4317`, or a free port when it is taken) that serves `taste/<slug>/` with a comment layer: a comment button on every piece's label and a comments panel. Comments are saved to `taste/<slug>/comments.json`. Ask your agent to "apply my board comments" (MCP prompt `apply-board-comments`); it updates `index.html` and `digest.json` together, and the page reloads with each applied comment, its diff and the new version. **Undo** in the panel restores the board and digest from before the latest applied batch. Defaults to the active project/profile collection. Stop with `Ctrl+C`.
+- The server answers only `127.0.0.1` / `localhost` hosts, refuses cross-origin writes, and never serves dotfiles (`.pins/`, `.history/`).
+- `--no-open` prints the URL without opening a browser. `--json` prints `{ slug, url, commentsPath }`.
+
+### `pintaste comments [slug] [--dir <repo>] [--json]`
+Lists the comments left on a board with their status (`open`, `working`, `applied`, `declined`, `reverted`), the agent's reply, and the current board version. `--json` prints the whole `comments.json` state.
+
 ### `pintaste export [slug] [--format css|tailwind|tokens] [--out <file>] [--refresh auto|force|cache] [--dir <repo>]`
 Exports the collection's synthesized `:root` tokens, Google Fonts, typography scale, geometry, and guardrails as:
 - `css`: `:root` custom properties, `@import` Google Fonts, and `.taste-surface` / `.taste-card` / `.taste-heading` helpers
@@ -108,12 +116,13 @@ Starts the Taste MCP server over `stdio` (default) or stateless Streamable HTTP 
 | `--provider <ai>` | `refine` | `auto` (default), `gemini`, `anthropic`, or `openai` |
 | `--interval <sec>` | `watch` | Polling interval in seconds (default `60`) |
 | `--force` | `sync`, `link`, `refine` | Overwrite an existing refined `index.html` |
-| `--open` / `--no-open` | `sync`, `link`, `setup`, URL shorthand | Always / never open the canvas in the browser afterwards (default: only a newly created canvas; overrides `PINTASTE_OPEN`) |
+| `--open` / `--no-open` | `sync`, `link`, `setup`, `review`, URL shorthand | Always / never open the canvas in the browser afterwards (default: only a newly created canvas; overrides `PINTASTE_OPEN`) |
 | `--v5` | `sync`, `link` | Prefer Pinterest API v5 over public scraping |
 | `--project` / `--global` | `setup`, `install-skill` | Scope for installing `SKILL.md` |
 | `--configure-mcp` / `--no-configure-mcp` | `setup` | Enable or opt out of merging `pintaste` into detected MCP client configs |
 | `--yes` | `setup` | Run non-interactively using defaults/flags |
 | `--agents-md` | `install-skill` | Add taste instructions to `AGENTS.md` |
 | `--http` / `--port <n>` | `mcp`, `auth` | Run Streamable HTTP server on port `<n>` (default `3000`) |
+| `--port <n>` | `review` | Port for the local review page (default `4317`) |
 | `--tmp <dir>` | `check` | Custom temp directory for `measure.mjs check` screenshots |
-| `--json` | `setup`, `sync`, `link`, `list`, `inspect`, `install-skill` | Emit machine-readable JSON |
+| `--json` | `setup`, `sync`, `link`, `list`, `inspect`, `install-skill`, `review`, `comments` | Emit machine-readable JSON |

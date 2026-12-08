@@ -1,0 +1,429 @@
+/* pintaste comment mode. Served by `pintaste review` next to a taste canvas: adds a comment button
+   to every piece and a comments panel. Comments are stored in taste/<slug>/comments.json and applied
+   by the person's agent to the board (index.html) and digest.json together. Plain script, no build. */
+;(() => {
+  'use strict'
+  const API = '/__pintaste/api'
+  const POLL_MS = 1500
+  const KEY = 'pintaste-review:' + location.pathname
+
+  // iconsax "Linear" glyphs, 24px grid.
+  const PATHS = {
+    message: ['M8.5 19H8c-4 0-6-1-6-6V8c0-4 2-6 6-6h8c4 0 6 2 6 6v5c0 4-2 6-6 6h-.5c-.31 0-.61.15-.8.4l-1.5 2c-.66.88-1.74.88-2.4 0l-1.5-2c-.16-.22-.53-.4-.8-.4Z', 'M7 8h10M7 13h6'],
+    up: ['M18.07 9.57 12 3.5 5.93 9.57M12 20.5V3.67'],
+    tick: ['M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10Z', 'm7.75 12 2.83 2.83 5.67-5.66'],
+    clock: ['M22 12c0 5.52-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2s10 4.48 10 10Z', 'm15.71 15.18-3.1-1.85c-.54-.32-.98-1.09-.98-1.72v-4.1'],
+    undo: ['M9.11 5.08c.87-.26 1.83-.43 2.89-.43 4.79 0 8.67 3.88 8.67 8.67s-3.88 8.67-8.67 8.67-8.67-3.88-8.67-8.67c0-1.78.54-3.44 1.46-4.82M7.87 5.32 10.76 2M7.87 5.32l3.37 2.46'],
+    close: ['M7.76 16.24 16.24 7.76M16.24 16.24 7.76 7.76'],
+    magic: ['m17.29 4.14-.07 3.79c-.01.52.32 1.21.74 1.52l2.48 1.88c1.59 1.2 1.33 2.67-.57 3.27l-3.23 1.01c-.54.17-1.11.76-1.25 1.31l-.77 2.94c-.61 2.32-2.13 2.55-3.39.51l-1.76-2.85c-.32-.52-1.08-.91-1.68-.88l-3.34.17c-2.39.12-3.07-1.26-1.51-3.08l1.98-2.3c.37-.43.54-1.23.37-1.77L4.28 6.43c-.59-1.9.47-2.95 2.36-2.33l2.95.97c.5.16 1.25.05 1.67-.26l3.08-2.22c1.66-1.2 2.99-.5 2.95 1.55ZM21.91 22l-3.03-3.03'],
+    trash: ['M21 5.98c-3.33-.33-6.68-.5-10.02-.5-1.98 0-3.96.1-5.94.3L3 5.98M8.5 4.97l.22-1.31C8.88 2.71 9 2 10.69 2h2.62c1.69 0 1.82.75 1.97 1.67l.22 1.3M18.85 9.14l-.65 10.07C18.09 20.78 18 22 15.21 22H8.79C6 22 5.91 20.78 5.8 19.21L5.15 9.14'],
+  }
+  const icon = (name, size = 18, width = 1.5) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name].map((d) => `<path d="${d}"/>`).join('')}</svg>`
+
+  const PAGE_CSS = `
+.tc-bar .pt-pin{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 5px;margin-left:2px;border-radius:6px;opacity:.55;cursor:pointer;color:inherit;font:600 11px/1 ui-sans-serif,system-ui,sans-serif}
+.tc-bar .pt-pin:hover,.tc-bar .pt-pin:focus-visible{opacity:1;background:rgba(0,0,0,.06)}
+.tc-bar .pt-pin:focus-visible{outline:2px solid var(--canvas-focus,#3b82f6);outline-offset:1px}
+.tc-bar .pt-pin[data-count]{opacity:1}
+.tc-bar .pt-pin svg{display:block}
+body.pt-open .tc-controls{right:416px}`
+
+  const CSS = `
+:host{all:initial}
+*{box-sizing:border-box}
+.ui{--bg:#101010;--surface:#171717;--raised:#1d1d1d;--line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.14);--ink:#ececec;--soft:#a3a3a3;--muted:#6e6e6e;--ok:#5bc489;
+  font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+button{all:unset;box-sizing:border-box;cursor:pointer}
+button:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
+.toggle{position:fixed;top:12px;right:12px;z-index:30;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.25);font-weight:500}
+.toggle:hover{background:var(--surface)}
+.toggle .n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font:600 11px/18px ui-sans-serif,system-ui,sans-serif;text-align:center}
+.toggle[hidden]{display:none}
+.panel{position:fixed;top:12px;right:12px;bottom:12px;width:392px;z-index:31;display:flex;flex-direction:column;border-radius:20px;background:var(--bg);box-shadow:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.4);overflow:hidden}
+.panel[hidden]{display:none}
+.head{display:flex;align-items:center;gap:10px;padding:16px 16px 14px 20px;border-bottom:1px solid var(--line)}
+.head .t{flex:1;min-width:0}
+.head h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.head .sub{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon-btn{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:var(--soft)}
+.icon-btn:hover{background:var(--surface);color:var(--ink)}
+.chip-btn{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;color:var(--soft);font-size:12px;box-shadow:0 0 0 1px var(--line)}
+.chip-btn:hover{color:var(--ink);background:var(--surface)}
+.chip-btn[hidden]{display:none}
+.list{flex:1;overflow:auto;padding:12px 12px 4px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.empty{margin:auto;max-width:260px;text-align:center;color:var(--muted);font-size:13px;padding:24px 0}
+.empty .ic{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 12px;border-radius:14px;background:var(--surface);color:var(--soft)}
+.thread{padding:14px;border-radius:16px;background:var(--surface);display:flex;flex-direction:column;gap:10px}
+.meta{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.meta .on{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:var(--raised);color:var(--soft)}
+.meta .on i{width:6px;height:6px;border-radius:50%;background:var(--soft)}
+.meta .sp{flex:1}
+.meta button{color:var(--muted);display:grid;place-items:center;width:24px;height:24px;border-radius:7px}
+.meta button:hover{color:var(--ink);background:var(--raised)}
+.text{white-space:pre-wrap;word-wrap:break-word}
+.status{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--soft)}
+.status.applied{color:var(--ok)}
+.status svg{flex:none}
+.shimmer{background:linear-gradient(90deg,var(--muted) 0%,var(--ink) 50%,var(--muted) 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 1.6s linear infinite}
+@keyframes sh{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.shimmer{animation:none;color:var(--soft)}}
+.reply{color:var(--soft);font-size:13px;white-space:pre-wrap}
+.changes{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:12px;background:var(--bg);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--soft)}
+.change{display:flex;align-items:center;gap:6px;min-width:0}
+.change.txt{align-items:baseline}
+.change .k{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.change.txt .k{flex:none}
+.change.txt .v{white-space:normal;min-width:0}
+.change .v{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.change .del{color:#e88b8b;text-decoration:line-through;text-decoration-color:rgba(232,139,139,.5)}
+.change .add{color:var(--ok)}
+.sw{width:10px;height:10px;border-radius:3px;box-shadow:0 0 0 1px var(--line-strong);flex:none}
+.foot{padding:12px 12px 14px}
+.composer{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:28px;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.composer:focus-within{box-shadow:0 0 0 1px var(--line-strong)}
+textarea{all:unset;display:block;width:100%;min-height:22px;max-height:160px;overflow:auto;white-space:pre-wrap;word-wrap:break-word;color:var(--ink);font:inherit}
+textarea::placeholder{color:var(--muted)}
+.row{display:flex;align-items:center;gap:8px}
+.target{display:inline-flex;align-items:center;gap:6px;height:28px;max-width:240px;padding:0 6px 0 10px;border-radius:999px;background:var(--raised);color:var(--soft);font-size:12px}
+.target span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.target i{width:6px;height:6px;border-radius:50%;background:var(--ink);flex:none}
+.target button{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;color:var(--muted)}
+.target button:hover{color:var(--ink);background:var(--line)}
+.target.whole{padding-right:10px}
+.send{margin-left:auto;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg)}
+.send:disabled,.send[aria-disabled=true]{background:var(--raised);color:var(--muted);cursor:default}
+.info{display:flex;gap:8px;align-items:flex-start;margin:10px 8px 0;color:var(--muted);font-size:12px;line-height:1.4}
+.info svg{flex:none;margin-top:1px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 12px 32px rgba(0,0,0,.35);font-size:13px}
+.toast[hidden]{display:none}
+.toast svg{color:var(--ok)}
+.err{color:#e88b8b;font-size:12px;margin:8px 8px 0}
+.err[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`
+
+  const STATUS = {
+    open: { icon: 'clock', text: 'Waiting for your agent' },
+    working: { icon: 'magic', text: 'Your agent is working on this' },
+    applied: { icon: 'tick', text: 'Applied' },
+    declined: { icon: 'message', text: 'Your agent replied' },
+    reverted: { icon: 'undo', text: 'Undone' },
+  }
+
+  const el = (tag, cls, parent, text) => {
+    const n = document.createElement(tag)
+    if (cls) n.className = cls
+    if (text != null) n.textContent = text
+    if (parent) parent.append(n)
+    return n
+  }
+  const isColor = (v) => typeof v === 'string' && v.length < 80 && !/var\(/.test(v) && window.CSS.supports('color', v)
+
+  let state = null
+  let target = null // { id, name } of the piece the next comment is on
+  let loadedCanvas = null
+  let busy = false
+
+  function boot() {
+    const host = el('div', '', document.body)
+    host.id = 'pintaste-review'
+    const page = el('style', '', document.head)
+    page.textContent = PAGE_CSS
+    const shadow = host.attachShadow({ mode: 'open' })
+    const style = el('style', '', shadow)
+    style.textContent = CSS
+    const ui = el('div', 'ui', shadow)
+
+    const toggle = el('button', 'toggle', ui)
+    toggle.type = 'button'
+    toggle.innerHTML = icon('message', 18)
+    const tLabel = el('span', '', toggle, 'Comments')
+    const tCount = el('span', 'n', toggle)
+    tCount.hidden = true
+
+    const panel = el('section', 'panel', ui)
+    panel.setAttribute('aria-label', 'Comments')
+    panel.hidden = true
+    const head = el('div', 'head', panel)
+    const titles = el('div', 't', head)
+    el('h2', '', titles, 'Comments')
+    const sub = el('div', 'sub', titles)
+    const reload = el('button', 'chip-btn', head, 'Board updated · Reload')
+    reload.type = 'button'
+    reload.hidden = true
+    const undo = el('button', 'chip-btn', head)
+    undo.type = 'button'
+    undo.hidden = true
+    const close = el('button', 'icon-btn', head)
+    close.type = 'button'
+    close.innerHTML = icon('close', 18)
+    close.setAttribute('aria-label', 'Close comments')
+    const list = el('div', 'list', panel)
+    list.setAttribute('aria-live', 'polite')
+    const foot = el('div', 'foot', panel)
+    const composer = el('form', 'composer', foot)
+    const box = el('textarea', '', composer)
+    box.rows = 1
+    box.placeholder = 'What should change?'
+    box.setAttribute('aria-label', 'Comment')
+    const row = el('div', 'row', composer)
+    const chip = el('div', 'target', row)
+    const send = el('button', 'send', row)
+    send.type = 'submit'
+    send.innerHTML = icon('up', 18, 1.8)
+    send.setAttribute('aria-label', 'Send comment')
+    const err = el('div', 'err', foot)
+    err.hidden = true
+    const info = el('div', 'info', foot)
+    info.innerHTML = icon('magic', 14)
+    el('span', '', info, 'Your agent applies each comment to the board and digest.json. Ask it to “apply my board comments”.')
+    const toast = el('div', 'toast', ui)
+    toast.hidden = true
+
+    const saved = JSON.parse(sessionStorage.getItem(KEY) || '{}')
+    if (saved.target) target = saved.target
+    const persist = () => sessionStorage.setItem(KEY, JSON.stringify({ open: !panel.hidden, target, draft: box.value }))
+    if (saved.draft) box.value = saved.draft
+
+    function setOpen(open) {
+      panel.hidden = !open
+      toggle.hidden = open
+      document.body.classList.toggle('pt-open', open)
+      persist()
+      if (open) requestAnimationFrame(() => box.focus())
+    }
+    toggle.addEventListener('click', () => setOpen(true))
+    close.addEventListener('click', () => setOpen(false))
+    panel.addEventListener('keydown', (e) => e.key === 'Escape' && setOpen(false))
+    reload.addEventListener('click', () => location.reload())
+
+    function renderTarget() {
+      chip.textContent = ''
+      chip.className = target ? 'target' : 'target whole'
+      el('i', '', chip)
+      el('span', '', chip, target ? target.name : 'Whole board')
+      if (target) {
+        const x = el('button', '', chip)
+        x.type = 'button'
+        x.innerHTML = icon('close', 14)
+        x.setAttribute('aria-label', 'Comment on the whole board instead')
+        x.addEventListener('click', () => {
+          target = null
+          persist()
+          renderTarget()
+          box.focus()
+        })
+      }
+    }
+    renderTarget()
+
+    function fit() {
+      box.style.height = 'auto'
+      box.style.height = Math.min(160, box.scrollHeight) + 'px'
+      send.setAttribute('aria-disabled', String(!box.value.trim() || busy))
+    }
+    box.addEventListener('input', () => (fit(), persist()))
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault()
+        composer.requestSubmit()
+      }
+    })
+    fit()
+
+    async function call(method, path, body) {
+      const write = method !== 'GET'
+      const res = await fetch(API + path, {
+        method,
+        headers: write ? { 'Content-Type': 'application/json' } : undefined,
+        body: write ? JSON.stringify(body ?? {}) : undefined,
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'Something went wrong.')
+      return data
+    }
+    const showError = (msg) => {
+      err.textContent = msg || ''
+      err.hidden = !msg
+    }
+
+    composer.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const text = box.value.trim()
+      if (!text || busy) return
+      busy = true
+      fit()
+      try {
+        const out = await call('POST', '/comments', { text, piece: target?.id, pieceName: target?.name })
+        box.value = ''
+        showError('')
+        persist()
+        apply(out.state)
+        list.scrollTop = list.scrollHeight
+      } catch (ex) {
+        showError(ex.message)
+      } finally {
+        busy = false
+        fit()
+      }
+    })
+
+    undo.addEventListener('click', async () => {
+      try {
+        const out = await call('POST', '/undo')
+        flash(`Back to how it was · v${out.revision}`, 'undo')
+        apply(out.state)
+      } catch (ex) {
+        showError(ex.message)
+      }
+    })
+
+    let toastTimer = 0
+    function flash(text, ic = 'tick') {
+      toast.innerHTML = icon(ic, 16)
+      el('span', '', toast, text)
+      toast.hidden = false
+      clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => (toast.hidden = true), 3200)
+    }
+
+    function renderChange(c, parent) {
+      const line = el('div', 'change', parent)
+      const label = c.kind === 'token' ? c.name : c.kind === 'piece' ? c.name || 'Piece' : c.kind === 'rule' ? 'Rule' : c.kind === 'avoid' ? 'Avoid' : 'Note'
+      el('span', 'k', line, label + (c.kind === 'token' ? '' : ':'))
+      if (c.kind === 'token') {
+        if (c.before != null) {
+          const b = el('span', 'v del', line)
+          if (isColor(c.before)) el('i', 'sw', b).style.background = c.before
+          el('span', '', b, c.before)
+          el('span', '', line, '→')
+        }
+        const a = el('span', 'v add', line)
+        if (isColor(c.after)) el('i', 'sw', a).style.background = c.after
+        el('span', '', a, c.after ?? '')
+      } else {
+        line.classList.add('txt')
+        el('span', c.before && !c.after ? 'v del' : c.after ? 'v add' : 'v', line, c.text || c.after || c.before || '')
+      }
+    }
+
+    function renderThread(c) {
+      const t = el('article', 'thread')
+      const meta = el('div', 'meta', t)
+      const on = el('span', 'on', meta)
+      el('i', '', on)
+      el('span', '', on, c.pieceName || (c.piece ? c.piece : 'Whole board'))
+      el('span', 'sp', meta)
+      el('time', '', meta, new Date(c.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
+      if (c.status === 'open') {
+        const del = el('button', '', meta)
+        del.type = 'button'
+        del.innerHTML = icon('trash', 15)
+        del.setAttribute('aria-label', 'Remove comment')
+        del.addEventListener('click', async () => {
+          try {
+            apply((await call('DELETE', '/comments/' + c.id)).state)
+          } catch (ex) {
+            showError(ex.message)
+          }
+        })
+      }
+      el('div', 'text', t, c.text)
+      const s = STATUS[c.status] || STATUS.open
+      const st = el('div', 'status ' + c.status, t)
+      st.innerHTML = icon(s.icon, 15)
+      el('span', c.status === 'working' ? 'shimmer' : '', st, c.status === 'applied' && c.revision ? `Applied · v${c.revision}` : s.text)
+      if (c.reply && c.status !== 'open' && c.status !== 'working') el('div', 'reply', t, c.reply)
+      if (c.status === 'applied' && Array.isArray(c.changes) && c.changes.length) {
+        const box = el('div', 'changes', t)
+        c.changes.slice(0, 12).forEach((ch) => renderChange(ch, box))
+      }
+      return t
+    }
+
+    function apply(next) {
+      const prev = state
+      state = next
+      if (loadedCanvas == null) loadedCanvas = next.canvasVersion
+      sub.textContent = `${next.name} · v${next.revision}`
+      undo.hidden = !next.canUndo
+      undo.innerHTML = icon('undo', 14)
+      el('span', '', undo, 'Undo')
+      const pending = next.comments.filter((c) => c.status === 'open' || c.status === 'working').length
+      tCount.hidden = pending === 0
+      tCount.textContent = String(pending)
+      tLabel.textContent = next.working ? 'Agent working' : 'Comments'
+
+      list.textContent = ''
+      if (!next.comments.length) {
+        const empty = el('div', 'empty', list)
+        el('div', 'ic', empty).innerHTML = icon('message', 20)
+        el('div', '', empty, 'Click the comment icon on any piece, or write about the whole board below.')
+      } else {
+        next.comments.forEach((c) => list.append(renderThread(c)))
+      }
+      decorateBars()
+
+      if (prev && next.revision > prev.revision && next.comments.some((c) => c.status === 'applied' && c.revision === next.revision)) {
+        flash(`Saved as v${next.revision} · board and digest.json`)
+      }
+      // The agent rewrote index.html: show the new board, unless that would lose something being typed.
+      if (next.canvasVersion !== loadedCanvas) {
+        const typing = box.value.trim() !== '' || shadow.activeElement === box
+        if (typing) reload.hidden = false
+        else {
+          persist()
+          location.reload()
+        }
+      }
+    }
+
+    function decorateBars() {
+      for (const item of document.querySelectorAll('section.tc-item[data-id]')) {
+        const bar = item.querySelector('.tc-bar')
+        if (!bar) continue
+        let pin = bar.querySelector('.pt-pin')
+        const id = item.dataset.id
+        const name = item.getAttribute('aria-label') || id
+        if (!pin) {
+          pin = el('button', 'pt-pin', bar)
+          pin.type = 'button'
+          pin.title = `Comment on ${name}`
+          pin.setAttribute('aria-label', `Comment on ${name}`)
+          pin.addEventListener('click', (e) => {
+            e.stopPropagation()
+            target = { id, name }
+            renderTarget()
+            setOpen(true)
+          })
+        }
+        const n = state ? state.comments.filter((c) => c.piece === id && (c.status === 'open' || c.status === 'working')).length : 0
+        pin.innerHTML = icon('message', 13)
+        if (n) {
+          pin.dataset.count = String(n)
+          el('span', '', pin, String(n))
+        } else delete pin.dataset.count
+      }
+    }
+
+    async function poll() {
+      let next
+      try {
+        next = await call('GET', '/state')
+      } catch {
+        return // the review server stopped: keep what is on screen
+      }
+      apply(next)
+    }
+    if (saved.open) setOpen(true)
+    poll()
+    setInterval(poll, POLL_MS)
+    // canvas.js builds its pieces on DOMContentLoaded; give them buttons once they exist.
+    const watch = new MutationObserver(() => decorateBars())
+    watch.observe(document.body, { childList: true })
+    setTimeout(() => watch.disconnect(), 5000)
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(boot))
+  else requestAnimationFrame(boot)
+})()

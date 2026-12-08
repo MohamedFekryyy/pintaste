@@ -19,6 +19,7 @@ import {
 } from "./primitives.js";
 import { buildFormProfile } from "./profile.js";
 import { synthesizeDesignSystem } from "./synthesizer.js";
+import { applyCommentOverrides } from "./comments.js";
 import { writeJsonAtomic } from "./store.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -439,8 +440,10 @@ export function writeTasteCanvasDirectory(
   if (options.sheetBuffer) {
     writeFileSync(join(tasteDir, "source.jpg"), options.sheetBuffer);
   }
+  // Edits people made through comments survive a rebuilt digest (and so a rebuilt starter canvas).
+  applyCommentOverrides(tasteDir, digest);
   writeJsonAtomic(join(tasteDir, "digest.json"), digest);
-  writeFileSync(join(tasteDir, ".gitignore"), "source.*\n.pins/\n.check/\n");
+  writeFileSync(join(tasteDir, ".gitignore"), "source.*\n.pins/\n.check/\n.history/\n");
 
   const srcCanvasJs = join(ASSETS_EXTRACT_TASTE_DIR, "canvas.js");
   if (existsSync(srcCanvasJs)) {

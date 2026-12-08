@@ -44,7 +44,7 @@ function sleepSync(ms: number): void {
   Atomics.wait(view, 0, 0, ms);
 }
 
-function withFileLock<T>(targetFilePath: string, fn: () => T): T {
+export function withFileLock<T>(targetFilePath: string, fn: () => T): T {
   const absTarget = resolve(targetFilePath);
   mkdirSync(dirname(absTarget), { recursive: true });
   const lockDir = `${absTarget}.lock`;

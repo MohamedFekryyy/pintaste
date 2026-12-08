@@ -23,7 +23,8 @@ flowchart LR
   L -->|"Unchanged / Within TTL"| C
   C --> A1["CLI (pintaste)"]
   C --> A2["Portable Skill (.agents/skills/pintaste)"]
-  C --> A3["Thin Taste MCP (9 tools + ImageContent)"]
+  C --> A3["Thin Taste MCP (13 tools + ImageContent)"]
+  C <-->|"comments.json"| R["Review page (pintaste review)"]
 ```
 
 ---
@@ -69,7 +70,12 @@ Every `digest.json` records `lastCheckedAt` and a SHA-256 `pinSignature` over th
 
 For real-time workflows, run `pintaste watch` in a terminal or set `PINTASTE_POLL_SECONDS > 0` on `pintaste-mcp` to emit MCP `notifications/resources/updated` (for subscribed `digest` and `canvas` URIs) and `notifications/resources/list_changed`.
 
-### 5. Original textures for image-capable agents
+### 5. Comment on the board, and your agent does the rest
+Explaining a design change in chat is slow. `pintaste review` opens your board on `127.0.0.1` with a comment button on every piece, so you can point at the thing that feels off ("make the orange warmer and softer, more like ripe mango") and leave it there. Comments land in `taste/<slug>/comments.json`.
+
+When you ask your agent to apply them (MCP prompt `apply-board-comments`), it treats each comment as a change to the system, not one swatch: `taste_update_tokens` rewrites the token in the canvas `:root` and in `digest.json` together, so the board and the JSON your agent builds from never drift apart. The page reloads with the new board, each comment shows the agent's one-line reply and a before/after diff, and the result is saved as a new version with one-click undo. Edits made through comments survive later pin syncs.
+
+### 6. Original textures for image-capable agents
 Good design systems are not always flat CSS fills. When `pintaste` runs inside an agent that has image-generation tools or subagents, `SKILL.md` and the MCP server instructions explicitly invite the agent to generate original tactile assets (lime plaster, raw concrete, fine paper grain, brushed metal, woven linen, or custom hero visuals) matched to the extracted `:root` hex/OKLCH palette and lighting rules under `taste/<slug>/generated/`. Reference pins in `source.jpg` and `.pins/` remain strictly gitignored reference material.
 
 ---
@@ -116,6 +122,7 @@ pintaste https://www.pinterest.com/<username>/<project-board>/
 # Inspect tokens & rules, open the canvas in your browser, export, refine, or watch live
 pintaste inspect
 pintaste open
+pintaste review          # comment on pieces; ask your agent to "apply my board comments"
 pintaste export --format tailwind
 pintaste refine
 pintaste watch
@@ -185,6 +192,8 @@ And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailw
 | `pintaste list` | Lists project-bound and global collections (`--json` supported) |
 | `pintaste inspect [slug-or-url]` | Reads `:root` tokens, rules, and palette (`--refresh auto\|force\|cache`) |
 | `pintaste open [slug]` | Opens `taste/<slug>/index.html` in your default browser |
+| `pintaste review [slug]` | Opens the board on `127.0.0.1:4317` for comments that your agent applies to the board and `digest.json` (`--port`, `--no-open`) |
+| `pintaste comments [slug]` | Lists the comments on a board with their status and the agent's replies (`--json`) |
 | `pintaste export [slug]` | Emits `--format css`, `tailwind` (`@theme`), or W3C `tokens` JSON |
 | `pintaste refine [slug]` | Refines canvas via Vision AI (`GEMINI`/`ANTHROPIC`/`OPENAI`), or outputs a ready-to-paste prompt (`--force` to overwrite) |
 | `pintaste watch [slug-or-url]` | Polls Pinterest every `--interval` seconds (min 5s, default 60s) and rebuilds on new pins |
@@ -217,10 +226,10 @@ No clone needed: any MCP client that takes a `command` + `args` entry can run th
 
 The same launch command is described in [`server.json`](server.json) for the [MCP Registry](https://registry.modelcontextprotocol.io) (`io.github.MohamedFekryyy/pintaste`).
 
-- **9 Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent` + indexed pin metadata), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas` (writes solo renders into `taste/<slug>/.check/`), `taste_export_tokens`
+- **13 Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent` + indexed pin metadata), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas` (writes solo renders into `taste/<slug>/.check/`), `taste_export_tokens`, and comment mode: `taste_get_comments`, `taste_update_tokens` (board `:root` and `digest.json` in one step), `taste_resolve_comments`, `taste_open_review`
 - **Opens new canvases:** when a sync creates a canvas, a local `stdio` server opens it in your default browser and reports `canvasOpen: { opened, reason }`, so the agent either tells you it is open or shows it with its own preview tool (`PINTASTE_OPEN=never` turns this off)
 - **3 Resources (subscribable via `resources/subscribe`):** `taste://collections`, `taste://collection/{slug}/canvas`, `taste://collection/{slug}/digest`
-- **2 Prompts:** `extract-board-taste`, `apply-project-taste`
+- **3 Prompts:** `extract-board-taste`, `apply-project-taste`, `apply-board-comments`
 
 ### Key environment variables ([docs/OAUTH_AND_HOSTING.md](docs/OAUTH_AND_HOSTING.md))
 
@@ -241,14 +250,14 @@ The same launch command is described in [`server.json`](server.json) for the [MC
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System diagrams, module map, schemas, live diffing, OAuth 2.1, security model |
 | [docs/CLI.md](docs/CLI.md) | Full CLI commands, flags, URL formats, and examples |
-| [docs/MCP.md](docs/MCP.md) | Client setup, all 9 tools, resources, prompts, and live notifications |
-| [docs/TASTE_CANVAS.md](docs/TASTE_CANVAS.md) | `extract-taste` directory anatomy, starter vs. refined lifecycle, generated textures |
+| [docs/MCP.md](docs/MCP.md) | Client setup, all 13 tools, comment mode, resources, prompts, and live notifications |
+| [docs/TASTE_CANVAS.md](docs/TASTE_CANVAS.md) | `extract-taste` directory anatomy, starter vs. refined lifecycle, commenting on the board, generated textures |
 | [docs/OAUTH_AND_HOSTING.md](docs/OAUTH_AND_HOSTING.md) | Secret boards, OAuth 2.1 proxy setup, remote HTTP hosting, env vars |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Homebrew PATH, empty boards, private boards, rate limits, headless Chrome |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local dev setup, verification command, PR conventions |
 | [SECURITY.md](SECURITY.md) | Private vulnerability reporting and trust boundaries |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community guidelines |
-| [CHANGELOG.md](CHANGELOG.md) | Release notes (`0.1.0` to `0.3.1`) |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes (`0.1.0` to `0.6.0`) |
 | [AGENTS.md](AGENTS.md) | Contributor and agent rules (`typecheck && build && test` gate, doc sync) |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Attributions for vendored and adapted MIT code |
 

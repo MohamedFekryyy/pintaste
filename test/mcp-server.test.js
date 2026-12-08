@@ -10,13 +10,14 @@ import sharp from "sharp";
 import { loadConfig } from "../dist/config.js";
 import { analyzeCollectionVisuals } from "../dist/taste/analyzer.js";
 import { writeTasteCanvasDirectory } from "../dist/taste/canvas.js";
+import { addComment } from "../dist/taste/comments.js";
 import { downloadAndStitchContactSheet } from "../dist/taste/contact-sheet.js";
 import { registerCollectionGlobally, upsertProjectBinding } from "../dist/taste/store.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, "..");
 
-test("MCP stdio server lists 9 tools, resources, prompts, and returns base64 image moodboard", async () => {
+test("MCP stdio server lists 13 tools, resources, prompts, and returns base64 image moodboard", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "pintaste-mcp-test-"));
   const homeDir = join(tmp, "home");
   const projectDir = join(tmp, "proj");
@@ -101,11 +102,15 @@ test("MCP stdio server lists 9 tools, resources, prompts, and returns base64 ima
         "taste_check_canvas",
         "taste_export_tokens",
         "taste_get_collection",
+        "taste_get_comments",
         "taste_get_moodboard",
         "taste_get_profile",
         "taste_list_collections",
+        "taste_open_review",
+        "taste_resolve_comments",
         "taste_search_pins",
         "taste_sync_source",
+        "taste_update_tokens",
       ]);
 
       const resourcesResp = await client.listResources();
@@ -113,6 +118,36 @@ test("MCP stdio server lists 9 tools, resources, prompts, and returns base64 ima
 
       const promptsResp = await client.listPrompts();
       assert.ok(promptsResp.prompts.some((p) => p.name === "extract-board-taste"));
+      assert.ok(promptsResp.prompts.some((p) => p.name === "apply-board-comments"));
+
+      // Comment mode: a comment left on the board goes through the agent's three calls.
+      addComment(tasteDir, { text: "Warmer accent, please", piece: "palette", pieceName: "Palette" });
+      const got = JSON.parse(
+        (await client.callTool({ name: "taste_get_comments", arguments: { project_dir: projectDir } })).content[0].text,
+      );
+      assert.equal(got.comments.length, 1);
+      assert.equal(got.comments[0].status, "working");
+      const upd = await client.callTool({
+        name: "taste_update_tokens",
+        arguments: { project_dir: projectDir, tokens: { "--taste-accent": "#ec8a4e" } },
+      });
+      assert.ok(!upd.isError, upd.content[0].text);
+      assert.equal(JSON.parse(upd.content[0].text).changes[0].after, "#ec8a4e");
+      const res = JSON.parse(
+        (
+          await client.callTool({
+            name: "taste_resolve_comments",
+            arguments: { project_dir: projectDir, reply: "Warmed the accent." },
+          })
+        ).content[0].text,
+      );
+      assert.equal(res.revision, 2);
+      assert.equal(res.resolved[0].status, "applied");
+      const bad = await client.callTool({
+        name: "taste_update_tokens",
+        arguments: { project_dir: projectDir, tokens: { "--taste-accent": "red; } body { display: none" } },
+      });
+      assert.equal(bad.isError, true);
 
       const listCall = await client.callTool({
         name: "taste_list_collections",

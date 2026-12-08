@@ -13,6 +13,7 @@ import type {
 } from "../types.js";
 import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
+import { hasAppliedComments } from "./comments.js";
 import { downloadAndStitchContactSheet } from "./contact-sheet.js";
 import type { CanvasOpenPolicy, CanvasOpenResult } from "./open.js";
 import {
@@ -312,7 +313,8 @@ export async function ensureFreshCollection(
       newDigest.pinSignature = newSig;
     }
 
-    const isRefined = canvas?.status === "refined";
+    // Comments people applied to a starter canvas protect it just like a refined one.
+    const isRefined = canvas?.status === "refined" || hasAppliedComments(resolved.tasteDir);
     writeTasteCanvasDirectory(resolved.tasteDir, newDigest, {
       force: !isRefined,
       sheetBuffer,
