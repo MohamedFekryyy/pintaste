@@ -133,9 +133,21 @@ export function readComments(tasteDir: string): CommentsState {
   }
 }
 
+/** Keeps an unreadable comments.json aside instead of overwriting it with an empty state. */
+function preserveUnreadable(tasteDir: string): void {
+  const path = commentsPath(tasteDir);
+  if (!existsSync(path)) return;
+  try {
+    JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    copyFileSync(path, join(tasteDir, `comments.unreadable-${Date.now()}.json`));
+  }
+}
+
 function mutate<T>(tasteDir: string, fn: (state: CommentsState) => T): T {
   const path = commentsPath(tasteDir);
   return withFileLock(path, () => {
+    preserveUnreadable(tasteDir);
     const state = readComments(tasteDir);
     const out = fn(state);
     writeJsonAtomic(path, state);
@@ -188,7 +200,16 @@ export function removeComment(tasteDir: string, id: string): boolean {
   });
 }
 
+/** Collections synced before comment mode have a .gitignore without .history/: add it before the first snapshot. */
+function ensureHistoryIgnored(tasteDir: string): void {
+  const ignore = join(tasteDir, ".gitignore");
+  const current = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
+  if (current.split(/\r?\n/).some((l) => l.trim() === ".history/" || l.trim() === ".history")) return;
+  writeFileSync(ignore, `${current}${current && !current.endsWith("\n") ? "\n" : ""}.history/\n`, "utf8");
+}
+
 function snapshotFiles(tasteDir: string, state: CommentsState): string {
+  ensureHistoryIgnored(tasteDir);
   const id = `r${state.revision}-${Date.now().toString(36)}`;
   const dir = join(tasteDir, HISTORY_DIR, id);
   mkdirSync(dir, { recursive: true });
@@ -449,10 +470,9 @@ export function resolveComments(tasteDir: string, input: ResolveInput): { revisi
   const outcome = input.outcome ?? "applied";
   return mutate(tasteDir, (state) => {
     const wanted = input.ids && input.ids.length > 0 ? new Set(input.ids) : null;
-    const targets = state.comments.filter(
-      (c) => (wanted ? wanted.has(c.id) : c.status === "working") && (c.status === "working" || c.status === "open"),
-    );
-    if (targets.length === 0) throw new Error("No open or in-progress comments to resolve. Call taste_get_comments first.");
+    // Only claimed comments: they belong to a batch with a snapshot, so applying them can be undone.
+    const targets = state.comments.filter((c) => c.status === "working" && (!wanted || wanted.has(c.id)));
+    if (targets.length === 0) throw new Error("No comments in progress to resolve. Call taste_get_comments (with claim) first.");
     const now = new Date().toISOString();
     const extra = sanitizeChanges(input.changes);
     const recorded = state.batch?.changes ?? [];
@@ -468,7 +488,8 @@ export function resolveComments(tasteDir: string, input: ResolveInput): { revisi
     }
     const batch = state.batch;
     if (batch) {
-      batch.changes = [];
+      // Recorded changes go to the comments they were applied for; declining leaves them for the rest.
+      if (outcome === "applied") batch.changes = [];
       const stillWorking = state.comments.some((c) => c.status === "working" && c.batch === batch.id);
       if (!stillWorking) {
         const applied = state.comments.filter((c) => c.batch === batch.id && c.status === "applied");

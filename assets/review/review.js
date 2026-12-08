@@ -369,7 +369,7 @@ textarea::placeholder{color:var(--muted)}
       }
       // The agent rewrote index.html: show the new board, unless that would lose something being typed.
       if (next.canvasVersion !== loadedCanvas) {
-        const typing = box.value.trim() !== '' || shadow.activeElement === box
+        const typing = box.value.trim() !== ''
         if (typing) reload.hidden = false
         else {
           persist()

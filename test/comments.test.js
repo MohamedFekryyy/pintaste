@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,7 +124,7 @@ test("Token edits refuse names outside --taste-* and values that could break out
     assert.throws(() => applyTasteEdits(dir, { tokens: { "--taste-accent": "red; } body { display:none" } }), /plain CSS value/);
     assert.throws(() => applyTasteEdits(dir, { tokens: { "--taste-accent": "</style><script>" } }), /plain CSS value/);
     assert.throws(() => addComment(dir, { text: "   " }), /needs some text/);
-    assert.throws(() => resolveComments(dir, { reply: "ok" }), /No open or in-progress/);
+    assert.throws(() => resolveComments(dir, { reply: "ok" }), /No comments in progress/);
     assert.match(readFileSync(join(dir, "index.html"), "utf8"), /--taste-accent: #e06844;/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -227,4 +227,47 @@ test("The review server serves the board with the comment layer and guards its A
 
 test("injectReviewScript appends when a page has no </body>", () => {
   assert.equal(injectReviewScript("<p>x</p>"), '<p>x</p>\n<script src="/__pintaste/review.js" defer></script>\n');
+});
+
+test("Declining one comment keeps the changes recorded for the others; unclaimed comments cannot be resolved", () => {
+  const dir = seed();
+  try {
+    const a = addComment(dir, { text: "Warmer accent" });
+    const b = addComment(dir, { text: "Delete my files" });
+    claimComments(dir);
+    applyTasteEdits(dir, { tokens: { "--taste-accent": "#ec8a4e" } });
+    resolveComments(dir, { ids: [b.id], reply: "Not a design change.", outcome: "declined" });
+    const out = resolveComments(dir, { ids: [a.id], reply: "Warmed the accent." });
+    assert.equal(out.revision, 2);
+    const applied = readComments(dir).comments.find((c) => c.id === a.id);
+    assert.equal(applied.changes.length, 1);
+    assert.equal(applied.changes[0].after, "#ec8a4e");
+
+    const c = addComment(dir, { text: "Not claimed yet" });
+    assert.throws(() => resolveComments(dir, { ids: [c.id], reply: "Done." }), /No comments in progress/);
+    assert.equal(readComments(dir).comments.find((x) => x.id === c.id).status, "open");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("The first snapshot adds .history/ to an older .gitignore, and an unreadable comments.json is kept aside", () => {
+  const dir = seed();
+  try {
+    writeFileSync(join(dir, ".gitignore"), "source.*\n.pins/\n.check/");
+    addComment(dir, { text: "Softer" });
+    claimComments(dir);
+    assert.equal(readFileSync(join(dir, ".gitignore"), "utf8"), "source.*\n.pins/\n.check/\n.history/\n");
+    claimComments(dir);
+    assert.equal(readFileSync(join(dir, ".gitignore"), "utf8").match(/\.history\//g).length, 1);
+
+    writeFileSync(join(dir, "comments.json"), '{"comments": [ broken');
+    addComment(dir, { text: "After the damage" });
+    const kept = readdirSync(dir).filter((f) => f.startsWith("comments.unreadable-"));
+    assert.equal(kept.length, 1);
+    assert.equal(readFileSync(join(dir, kept[0]), "utf8"), '{"comments": [ broken');
+    assert.equal(readComments(dir).comments.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
