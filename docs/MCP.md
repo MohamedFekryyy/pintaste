@@ -1,6 +1,6 @@
 # Pinterest MCP Server Guide
 
-`pintaste-mcp` (`src/mcp/server.ts`) is a thin, taste-first Pinterest MCP (Model Context Protocol) server exposing **9 focused tools**, **3 live resources**, and **2 prompts** over `stdio` or stateless Streamable HTTP.
+`pintaste-mcp` (`src/mcp/server.ts`) is a thin, taste-first Pinterest MCP (Model Context Protocol) server exposing **13 focused tools**, **3 live resources**, and **3 prompts** over `stdio` or stateless Streamable HTTP.
 
 ---
 
@@ -59,7 +59,7 @@ npm run start:http
 
 ---
 
-## Tools Reference (9 Tools)
+## Tools Reference (13 Tools)
 
 ### 1. `taste_sync_source`
 Fetches a Pinterest profile, board, section, or `v5:board:<id>`, builds `source.jpg` + `digest.json` + starter `index.html`.
@@ -78,7 +78,7 @@ Lists project-bound collections, local/global synced collections, active `profil
 - **Annotations:** `readOnlyHint: true`
 
 ### 3. `taste_get_collection`
-Returns parsed `index.html` (`status`, `feels`, `rules`, `swaps`, `avoid`, `:root` tokens, `pieces`), `digest.json`, and `liveStatus`.
+Returns parsed `index.html` (`status`, `feels`, `rules`, `swaps`, `avoid`, `:root` tokens, `pieces`), `digest.json`, `liveStatus`, and `comments` (`{ open, working, applied, revision }`, see [Comment mode](#comment-mode)).
 - **Inputs:**
   - `slug` (`string?`): Collection slug, **or** Pinterest URL/`@handle` (auto-syncs on the fly), **or omit** to resolve the active project/profile collection
   - `project_dir` (`string?`)
@@ -118,6 +118,45 @@ Exports a collection's synthesized & canvas tokens as drop-in CSS custom propert
 - **Inputs:** `slug` (`string?`, slug or Pinterest URL; omit for active project/profile), `format` (`"css" | "tailwind" | "tokens"`), `project_dir` (`string?`), `refresh` (`"auto" | "force" | "cache"`)
 - **Annotations:** `readOnlyHint: false`, `openWorldHint: true`
 
+### 10. `taste_get_comments`
+Returns the comments people left on a collection's board (`taste/<slug>/comments.json`). By default it claims the open ones: they show as *working* on the board, and `index.html` + `digest.json` are snapshotted into `taste/<slug>/.history/` so the person can undo the change.
+- **Inputs:** `slug` (`string?`, omit for active project/profile), `project_dir` (`string?`), `claim` (`boolean?`, default `true`; `false` only reads), `include_resolved` (`boolean?`, default `false`)
+- **Returns:** `comments` (each with `id`, `piece`, `pieceName`, `text`, `status`), `revision`, `tasteDir`, `canvasPath`, `digestPath`
+
+### 11. `taste_update_tokens`
+Changes `--taste-*` tokens and design-system lines in one step: rewrites the token in the canvas `:root` and in `digest.json` `designSystem.tokens`, and adds or removes `designSystem.rules` / `designSystem.avoid` lines. Edits are recorded as overrides in `comments.json`, so a later Pinterest sync that rebuilds the digest keeps them. Returns the before/after of each change.
+- **Inputs:** `slug` (`string?`), `project_dir` (`string?`), `tokens` (`Record<string, string>?`, names must start with `--taste-`, values must be plain CSS values), `rules` (`{ add?, remove? }`), `avoid` (`{ add?, remove? }`)
+- **Annotations:** `idempotentHint: true`
+
+### 12. `taste_resolve_comments`
+Closes the comments the agent worked on. `applied` comments are saved as the next board version (`revision`) with the changes recorded by `taste_update_tokens` plus any extra `changes` (for example piece edits made directly in `index.html`). `declined` comments keep the version and show the reply.
+- **Inputs:** `slug` (`string?`), `project_dir` (`string?`), `ids` (`string[]?`, default: every comment being worked on), `reply` (`string`, one plain line), `outcome` (`"applied" | "declined"`, default `"applied"`), `changes` (`{ kind, name?, before?, after?, text? }[]?`)
+
+### 13. `taste_open_review`
+Starts the local review page for a board on `127.0.0.1` and opens it in the default browser (respecting `PINTASTE_OPEN`). Only on a local `stdio` server; the Streamable HTTP server tells the agent to ask the user to run `npx pintaste review`.
+- **Inputs:** `slug` (`string?`), `project_dir` (`string?`), `open` (`boolean?`, default `true`)
+- **Returns:** `url`, `opened`, `comments`
+
+---
+
+## Comment mode
+
+People comment on the board itself, and their agent applies each comment to the board and to `digest.json` together.
+
+1. The person runs `npx pintaste review` (or the agent calls `taste_open_review`). The canvas opens on `http://127.0.0.1:4317/` with a comment button on every piece and a comments panel. Comments are written to `taste/<slug>/comments.json`.
+2. The agent (on request, or when `taste_get_collection` reports waiting comments) runs the `apply-board-comments` prompt: `taste_get_comments` → `taste_update_tokens` for tokens and rules → direct `<template>` edits in `index.html` for piece craft → `taste_check_canvas` → `taste_resolve_comments`.
+3. The review page polls every 1.5 s, reloads when `index.html` changes, shows each applied comment with its diff and the new version, and offers one-click **Undo** of the latest applied batch.
+
+Every comment applies to the whole system: agents are told to change the tokens and rules behind what the person pointed at, not one swatch in isolation. Comments that edit tokens protect a starter canvas from being regenerated by a live sync, the same way a refined canvas is.
+
+| Status | Meaning |
+| --- | --- |
+| `open` | Waiting for the agent; the person can still remove it |
+| `working` | Claimed by `taste_get_comments`; the board is snapshotted |
+| `applied` | Saved as board version `revision`, with `reply` and `changes` |
+| `declined` | The agent replied without changing the board |
+| `reverted` | Undone from the review page |
+
 ---
 
 ## Opening the canvas
@@ -152,4 +191,5 @@ The server declares `resources.subscribe: true` and handles `resources/subscribe
 ## Prompts
 
 - **`extract-board-taste`** (`args: { slug }`): Instructs the agent to call `taste_get_moodboard` + `taste_get_collection`, refine `taste/<slug>/index.html` with `extract-taste` pieces, and validate with `taste_check_canvas`.
+- **`apply-board-comments`** (`args: { slug? }`): Walks the agent through applying the comments left on the board: `taste_get_comments`, `taste_update_tokens` (board and `digest.json` together), piece edits, `taste_check_canvas`, and `taste_resolve_comments` with a one-line reply.
 - **`apply-project-taste`** (`args: { task }`): Instructs the agent to load the active project/profile taste via `taste_get_collection` + `taste_get_moodboard`, inspect `liveStatus`, and build `task` strictly from those `:root` tokens and rules.

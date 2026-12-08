@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-08
+
+### Added
+- **Comment mode (`src/taste/comments.ts`)**: people can comment on pieces of their taste board, and their agent applies each comment to the board (`index.html`) and the taste JSON (`digest.json`) together. Comments, the agent's replies and changes, the board version and edit overrides live in `taste/<slug>/comments.json`; snapshots for undo live in `taste/<slug>/.history/` (last 20 kept, gitignored).
+- **`pintaste review [slug]` (`src/taste/review.ts`, `assets/review/review.js`)**: serves the board on `127.0.0.1:4317` with a comment button on every piece and a minimal comments panel. The page shows each comment's status (waiting, working, applied, declined, undone), the agent's reply and a before/after diff with swatches. It reloads when the agent rewrites the board, saves each applied batch as a new version, and offers one-click **Undo**.
+- **`pintaste comments [slug]`**: lists the comments on a board with their status and replies (`--json` for the full state).
+- **MCP tools `taste_get_comments`, `taste_update_tokens`, `taste_resolve_comments`, `taste_open_review`** (13 tools total) and the **`apply-board-comments`** prompt. `taste_update_tokens` rewrites `--taste-*` tokens in the canvas `:root` and `designSystem.tokens` in one step, and adds or removes `designSystem.rules` / `designSystem.avoid` lines. `taste_get_collection` now reports waiting comments under `comments`.
+
+### Changed
+- **Syncs keep comment edits**: token, rule and avoid edits made through comments are re-applied whenever a sync rebuilds `digest.json`, and a starter canvas with applied comments is protected from regeneration like a refined canvas.
+- **`taste/<slug>/.gitignore`** also ignores `.history/`.
+
+### Security
+- The review server binds to `127.0.0.1` only, answers only its own `127.0.0.1` / `localhost` host, refuses cross-origin and non-JSON writes, caps request bodies at 16 KB, and never serves dotfiles. Token edits accept only `--taste-*` names and plain CSS values, so comments cannot inject markup or rules into the canvas.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

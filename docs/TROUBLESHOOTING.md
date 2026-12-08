@@ -36,6 +36,15 @@ A newly created public board with 0 pins scaffolds a valid waiting `index.html` 
 
 ---
 
+### Comments stay "Waiting for your agent"
+- Comments are only picked up when your agent runs. Ask it to "apply my board comments" (MCP prompt `apply-board-comments`), or check them yourself with `pintaste comments`.
+- The agent must use the same collection: `pintaste comments` prints the slug and the path of `comments.json`.
+- The review page needs `pintaste review` (or the MCP tool `taste_open_review`) running. Opening `index.html` straight from disk shows the canvas without the comment layer.
+- **Undo** is unavailable while the agent is still working on a batch; it comes back once the agent resolves the comments.
+- If port `4317` is taken, `pintaste review` picks a free port and prints it. Use `--port <n>` to choose one.
+
+---
+
 ### `pintaste measure` or `pintaste check` says no Chrome/Chromium found
 Bundled `assets/extract-taste/measure.mjs` launches Chrome/Chromium/Edge/Brave/Playwright headless via CDP. Install Chrome/Chromium or set `CHROME_PATH`:
 ```bash

@@ -272,7 +272,7 @@ test("E2E Case 4: Remote Streamable HTTP MCP agent (REQUIRE_AUTH=0)", async () =
     });
     assert.equal(listRes.status, 200);
     const listJson = await listRes.json();
-    assert.equal(listJson.result.tools.length, 9);
+    assert.equal(listJson.result.tools.length, 13);
 
     const exportRes = await fetch(`${base}/mcp`, {
       method: "POST",

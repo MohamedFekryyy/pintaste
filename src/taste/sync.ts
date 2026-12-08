@@ -6,6 +6,7 @@ import { fetchPinterestSource } from "../pinterest/source.js";
 import type { FetchImpl, NormalizedCollection, NormalizedPin, ParsedTasteCanvas, VisualDigest } from "../types.js";
 import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
+import { hasAppliedComments } from "./comments.js";
 import { downloadAndStitchContactSheet } from "./contact-sheet.js";
 import { openCanvasIfWanted, type CanvasOpenPolicy, type CanvasOpenResult } from "./open.js";
 import { registerCollectionGlobally, upsertProjectBinding } from "./store.js";
@@ -131,9 +132,10 @@ export async function syncPinterestSource(
 
   const canvasCreated = !existsSync(join(tasteDir, "index.html"));
   const existingCanvas = parseTasteCanvas(join(tasteDir, "index.html"));
+  // A refined canvas, or one that comments have changed, is kept unless --force asks for a fresh starter.
   const preserveRefinedOnly = options.force
     ? true
-    : existingCanvas?.status !== "refined";
+    : existingCanvas?.status !== "refined" && !hasAppliedComments(tasteDir);
 
   const { canvasPath, createdStarter } = writeTasteCanvasDirectory(tasteDir, digest, {
     force: preserveRefinedOnly,

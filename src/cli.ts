@@ -13,7 +13,9 @@ import { installPintasteSkill } from "./skill/install.js";
 import { ASSETS_EXTRACT_TASTE_DIR } from "./taste/canvas.js";
 import { exportTasteTokens, type ExportFormat } from "./taste/export.js";
 import { ensureFreshCollection, resolveDefaultSlug } from "./taste/live.js";
+import { readComments } from "./taste/comments.js";
 import { canvasOpenCommand, type CanvasOpenPolicy } from "./taste/open.js";
+import { startReviewServer } from "./taste/review.js";
 import { refineTasteCanvas, type VisionProvider } from "./taste/refine.js";
 import {
   listAllSyncedCollections,
@@ -38,6 +40,8 @@ Commands:
   pintaste list [--dir <repo>] [--json]        List project-bound & globally synced collections
   pintaste inspect [slug-or-url] [options]     Inspect tokens, rules, palette (live-refreshes if stale)
   pintaste open [slug] [--dir <repo>]          Open taste/<slug>/index.html in the default browser
+  pintaste review [slug] [--port 4317]         Open the board for comments; your agent applies them
+  pintaste comments [slug] [--json]            List the comments left on a board and their status
   pintaste export [slug] --format <fmt>        Export drop-in css, tailwind (@theme), or W3C tokens JSON
   pintaste refine [slug] [--provider <ai>]     Deep-refine canvas with Vision AI (or output agent prompt)
   pintaste watch [slug-or-url] [--interval 60] Watch Pinterest for newly added pins and auto-update
@@ -422,6 +426,56 @@ async function main(): Promise<void> {
       const opener = canvasOpenCommand(resolved.canvasPath);
       const code = await spawnAsync(opener.command, opener.args);
       process.exit(code);
+      return;
+    }
+
+    case "review": {
+      const slug = positional[0] ?? resolveDefaultSlug(config.pintasteHome, projectDir);
+      if (!slug) throw new Error("No collection found. Sync one first with `pintaste <url>`.");
+      const resolved = resolveCollectionPaths(slug, config.pintasteHome, projectDir);
+      if (!resolved || !existsSync(resolved.canvasPath)) {
+        throw new Error(`Canvas index.html not found for "${slug}".`);
+      }
+      const handle = await startReviewServer({
+        slug: resolved.slug,
+        tasteDir: resolved.tasteDir,
+        port: numberFlag(flags, "port"),
+      });
+      if (asJson) {
+        console.log(JSON.stringify({ slug: resolved.slug, url: handle.url, commentsPath: join(resolved.tasteDir, "comments.json") }));
+      } else {
+        console.log(`Comments are open on ${resolved.slug}: ${handle.url}`);
+        console.log(`They are saved to ${join(resolved.tasteDir, "comments.json")}.`);
+        console.log(`Ask your agent to "apply my board comments" and the board updates here. Ctrl+C to stop.`);
+      }
+      if (openFlag !== false) {
+        const opener = canvasOpenCommand(handle.url);
+        spawn(opener.command, opener.args, { stdio: "ignore", detached: true }).on("error", () => undefined).unref();
+      }
+      await new Promise<void>((resolveStop) => {
+        const stop = () => void handle.close().then(resolveStop);
+        process.once("SIGINT", stop);
+        process.once("SIGTERM", stop);
+      });
+      return;
+    }
+
+    case "comments": {
+      const slug = positional[0] ?? resolveDefaultSlug(config.pintasteHome, projectDir);
+      if (!slug) throw new Error("No collection found. Sync one first with `pintaste <url>`.");
+      const resolved = resolveCollectionPaths(slug, config.pintasteHome, projectDir);
+      if (!resolved) throw new Error(`Collection "${slug}" not found.`);
+      const state = readComments(resolved.tasteDir);
+      if (asJson) {
+        console.log(JSON.stringify({ slug: resolved.slug, ...state }, null, 2));
+        return;
+      }
+      console.log(`${resolved.slug} · v${state.revision} · ${state.comments.length} comment(s)`);
+      for (const c of state.comments) {
+        console.log(`\n[${c.status}] ${c.pieceName ?? c.piece ?? "Whole board"} · ${c.id}`);
+        console.log(`  ${c.text.replace(/\n/g, "\n  ")}`);
+        if (c.reply) console.log(`  → ${c.reply}`);
+      }
       return;
     }
 
