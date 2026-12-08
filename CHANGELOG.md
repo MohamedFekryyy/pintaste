@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-08
+
+### Changed
+- **`pintaste setup` keeps MCP clients up to date (`src/setup/mcp-clients.ts`)**: when run from npm, setup configures Claude Desktop, Cursor, Windsurf and Antigravity to launch `npx -y pintaste@latest mcp`, so clients pick up each release on restart. Earlier versions wrote the absolute path of the downloaded copy, which stayed on that version and broke if the npx cache was cleared. Running setup again moves those entries, and README-style `npx -y pintaste mcp` entries, over to `pintaste@latest` while keeping `env` and other fields; entries pinned to a specific version are left alone. A source checkout still points clients at its own `dist/mcp/stdio.js`.
+- The Claude Code one-liner printed by setup follows the same rule.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added

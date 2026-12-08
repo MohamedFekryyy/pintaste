@@ -6,6 +6,43 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_MCP_STDIO_PATH = resolve(__dirname, "../mcp/stdio.js");
 
+/**
+ * How an MCP client launches pintaste. Installed copies (npx, global) launch through
+ * `npx -y pintaste@latest mcp`, so every client restart picks up the newest release and a cleared
+ * npx cache can never leave a config pointing at a missing file. A source checkout launches its
+ * own build with `node`, so local changes are what the client runs.
+ */
+export interface McpLaunchEntry {
+  command: string;
+  args: string[];
+}
+
+export type McpLaunchMode = "auto" | "npx" | "local";
+
+export const NPX_MCP_ENTRY: McpLaunchEntry = { command: "npx", args: ["-y", "pintaste@latest", "mcp"] };
+
+/** True when the path sits inside an installed package (npx cache or a global install). */
+export function isInstalledPackagePath(path: string): boolean {
+  return /[\\/]node_modules[\\/]pintaste[\\/]/.test(path);
+}
+
+/** Picks the launch entry: npx for installed copies, node for a source checkout. */
+export function resolveMcpLaunch(
+  options: { stdioScriptPath?: string; launch?: McpLaunchMode } = {},
+): McpLaunchEntry {
+  const stdioScript = resolve(options.stdioScriptPath ?? DEFAULT_MCP_STDIO_PATH);
+  const mode = options.launch ?? "auto";
+  const useNpx = mode === "npx" || (mode === "auto" && isInstalledPackagePath(stdioScript));
+  return useNpx ? { command: NPX_MCP_ENTRY.command, args: [...NPX_MCP_ENTRY.args] } : { command: "node", args: [stdioScript] };
+}
+
+/** An npx entry setup wrote itself (or the README form), as opposed to one pinned on purpose. */
+function isOwnNpxEntry(entry: Record<string, unknown>): boolean {
+  if (entry.command !== "npx" || !Array.isArray(entry.args)) return false;
+  const args = entry.args.filter((a): a is string => typeof a === "string");
+  return args.includes("mcp") && args.some((a) => a === "pintaste" || a === "pintaste@latest");
+}
+
 export type McpClientId = "claude-desktop" | "cursor" | "windsurf" | "antigravity";
 
 export interface McpClientInfo {
@@ -68,6 +105,8 @@ export function configureMcpClient(
   clientId: McpClientId,
   options: {
     stdioScriptPath?: string;
+    /** "auto" (default): npx for installed copies, node for a source checkout. */
+    launch?: McpLaunchMode;
     homeDir?: string;
     platform?: NodeJS.Platform;
     dryRun?: boolean;
@@ -81,11 +120,7 @@ export function configureMcpClient(
     throw new Error(`Unknown MCP client id: ${clientId}`);
   }
 
-  const stdioScript = resolve(options.stdioScriptPath ?? DEFAULT_MCP_STDIO_PATH);
-  const desiredEntry = {
-    command: "node",
-    args: [stdioScript],
-  };
+  const desiredEntry = resolveMcpLaunch(options);
 
   let root: Record<string, unknown> = {};
   const existed = existsSync(def.configPath);
@@ -124,7 +159,8 @@ export function configureMcpClient(
     if (
       typeof current.command === "string" &&
       current.command !== "node" &&
-      current.command !== "pintaste-mcp"
+      current.command !== "pintaste-mcp" &&
+      !isOwnNpxEntry(current)
     ) {
       return {
         clientId: def.id,
@@ -136,8 +172,8 @@ export function configureMcpClient(
     if (
       current.command === desiredEntry.command &&
       Array.isArray(current.args) &&
-      current.args.length === 1 &&
-      current.args[0] === desiredEntry.args[0]
+      current.args.length === desiredEntry.args.length &&
+      current.args.every((arg, i) => arg === desiredEntry.args[i])
     ) {
       return {
         clientId: def.id,
@@ -170,6 +206,11 @@ export function configureMcpClient(
   };
 }
 
-export function getClaudeCodeSnippet(stdioScriptPath: string = DEFAULT_MCP_STDIO_PATH): string {
-  return `claude mcp add pintaste -- node "${resolve(stdioScriptPath)}"`;
+export function getClaudeCodeSnippet(
+  stdioScriptPath: string = DEFAULT_MCP_STDIO_PATH,
+  launch: McpLaunchMode = "auto",
+): string {
+  const entry = resolveMcpLaunch({ stdioScriptPath, launch });
+  if (entry.command === "npx") return `claude mcp add pintaste -- ${entry.command} ${entry.args.join(" ")}`;
+  return `claude mcp add pintaste -- node "${entry.args[0]}"`;
 }

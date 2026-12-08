@@ -16,10 +16,15 @@ Safely merges `mcpServers.pintaste` into any detected client config without modi
 - **Windsurf** (`~/.codeium/windsurf/mcp_config.json`)
 - **Antigravity** (`~/.gemini/antigravity/mcp_config.json`)
 
+When pintaste runs from npm (`npx` or a global install), setup writes `"command": "npx", "args": ["-y", "pintaste@latest", "mcp"]`, so each client restart runs the newest release. A source checkout writes `"command": "node"` with the absolute path to its own `dist/mcp/stdio.js`. Running setup again moves older entries that pointed at one downloaded copy over to `pintaste@latest`, keeps their `env` and other fields, and leaves an entry pinned to a specific version (for example `pintaste@0.5.0`) alone.
+
+**Updating:** clients set up this way update on restart. If yours was configured before 0.6.1, run `npx pintaste@latest setup --configure-mcp --yes` once, then restart the client.
+
 ### Option 2: Claude Code CLI
 ```bash
-claude mcp add pintaste -- node "/absolute/path/to/dist/mcp/stdio.js"
+claude mcp add pintaste -- npx -y pintaste@latest mcp
 ```
+From a source checkout, use `claude mcp add pintaste -- node "/absolute/path/to/dist/mcp/stdio.js"` instead.
 
 ### Option 3: Manual `stdio` JSON (with Live Background Polling)
 ```json

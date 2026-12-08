@@ -6,7 +6,7 @@ import test from "node:test";
 import sharp from "sharp";
 import { loadConfig } from "../dist/config.js";
 import { isPinterestInput } from "../dist/pinterest/url.js";
-import { configureMcpClient } from "../dist/setup/mcp-clients.js";
+import { configureMcpClient, getClaudeCodeSnippet } from "../dist/setup/mcp-clients.js";
 import { exportTasteTokens } from "../dist/taste/export.js";
 import { diffPins, ensureFreshCollection, resolveDefaultSlug } from "../dist/taste/live.js";
 import { refineTasteCanvas } from "../dist/taste/refine.js";
@@ -242,6 +242,50 @@ test("configureMcpClient safely merges pintaste into existing MCP configs", () =
     });
     assert.equal(claudeDry.status, "created");
     assert.equal(existsSync(claudeDry.configPath), false);
+  } finally {
+    rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test("installed copies configure MCP clients to run npx pintaste@latest", () => {
+  const tmpHome = mkdtempSync(join(tmpdir(), "pintaste-mcpnpx-"));
+  const npxCopy = "/Users/me/.npm/_npx/abc123/node_modules/pintaste/dist/mcp/stdio.js";
+  const latest = { command: "npx", args: ["-y", "pintaste@latest", "mcp"] };
+  try {
+    const cursorDir = join(tmpHome, ".cursor");
+    mkdirSync(cursorDir, { recursive: true });
+    const cursorPath = join(cursorDir, "mcp.json");
+
+    // An older setup pinned the client to one npx cache copy; rerunning setup moves it to @latest.
+    writeFileSync(
+      cursorPath,
+      JSON.stringify({ mcpServers: { pintaste: { command: "node", args: [npxCopy], env: { PINTASTE_TTL_SECONDS: "30" } } } }),
+    );
+    const r1 = configureMcpClient("cursor", { homeDir: tmpHome, stdioScriptPath: npxCopy });
+    assert.equal(r1.status, "updated");
+    const cfg = JSON.parse(readFileSync(cursorPath, "utf8"));
+    assert.deepEqual(cfg.mcpServers.pintaste, { ...latest, env: { PINTASTE_TTL_SECONDS: "30" } });
+
+    const r2 = configureMcpClient("cursor", { homeDir: tmpHome, stdioScriptPath: npxCopy });
+    assert.equal(r2.status, "unchanged");
+
+    // The README form (no version) is ours and moves to @latest too.
+    writeFileSync(cursorPath, JSON.stringify({ mcpServers: { pintaste: { command: "npx", args: ["-y", "pintaste", "mcp"] } } }));
+    assert.equal(configureMcpClient("cursor", { homeDir: tmpHome, stdioScriptPath: npxCopy }).status, "updated");
+    assert.deepEqual(JSON.parse(readFileSync(cursorPath, "utf8")).mcpServers.pintaste, latest);
+
+    // A version someone pinned on purpose is left alone.
+    const pinned = { command: "npx", args: ["-y", "pintaste@0.5.0", "mcp"] };
+    writeFileSync(cursorPath, JSON.stringify({ mcpServers: { pintaste: pinned } }));
+    assert.equal(configureMcpClient("cursor", { homeDir: tmpHome, stdioScriptPath: npxCopy }).status, "skipped");
+    assert.deepEqual(JSON.parse(readFileSync(cursorPath, "utf8")).mcpServers.pintaste, pinned);
+
+    // A source checkout keeps launching its own build.
+    assert.equal(getClaudeCodeSnippet(npxCopy), "claude mcp add pintaste -- npx -y pintaste@latest mcp");
+    assert.equal(
+      getClaudeCodeSnippet("/src/pintaste/dist/mcp/stdio.js"),
+      'claude mcp add pintaste -- node "/src/pintaste/dist/mcp/stdio.js"',
+    );
   } finally {
     rmSync(tmpHome, { recursive: true, force: true });
   }

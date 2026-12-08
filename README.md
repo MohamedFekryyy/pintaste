@@ -208,8 +208,10 @@ And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailw
 Run `pintaste setup --configure-mcp --yes` to safely merge `mcpServers.pintaste` into Claude Desktop, Cursor, Windsurf, and Antigravity (preserving existing `env` settings and custom/remote entries), or connect Claude Code directly:
 
 ```bash
-claude mcp add pintaste -- node "/absolute/path/to/dist/mcp/stdio.js"
+claude mcp add pintaste -- npx -y pintaste@latest mcp
 ```
+
+Setup run from npm writes `npx -y pintaste@latest mcp`, so clients pick up each new release when they restart (a source checkout points at its own `dist/mcp/stdio.js` instead). Configured before 0.6.1? Run `npx pintaste@latest setup --configure-mcp --yes` once to switch over.
 
 No clone needed: any MCP client that takes a `command` + `args` entry can run the published package with `npx`:
 
