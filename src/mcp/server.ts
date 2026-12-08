@@ -26,7 +26,7 @@ import { syncPinterestSource } from "../taste/sync.js";
 const execFileAsync = promisify(execFile);
 
 export const MCP_SERVER_NAME = "pintaste-mcp";
-export const MCP_SERVER_VERSION = "0.6.0";
+export const MCP_SERVER_VERSION = "0.6.1";
 
 const subscribedUrisByServer = new WeakMap<McpServer, Set<string>>();
 

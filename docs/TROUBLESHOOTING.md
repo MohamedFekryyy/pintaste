@@ -56,3 +56,6 @@ CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" pinta
 
 ### MCP client doesn't see `pintaste` after `pintaste setup --configure-mcp`
 Desktop clients (Claude Desktop, Cursor, Windsurf, Antigravity) read `mcp_config.json` on startup. Fully quit and reopen the client app after running `pintaste setup --configure-mcp`.
+
+### New tools don't show up after a pintaste release
+Clients configured by setup 0.6.1 or later launch `npx -y pintaste@latest mcp` and update when they restart. A config written by an earlier setup points at one downloaded copy and stays on that version: run `npx pintaste@latest setup --configure-mcp --yes` once, then restart the client. A hand-written `npx` entry without a version can also run a cached copy; set its package argument to `pintaste@latest`.

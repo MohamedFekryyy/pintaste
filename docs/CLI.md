@@ -24,7 +24,7 @@ Every command in `pintaste` (`src/cli.ts`) works against both public Pinterest U
 1-step onboarding wizard:
 1. Syncs `[url]` if provided (automatically binds boards to `.pintaste.json` when run inside a project directory, or saves profiles globally).
 2. Installs `SKILL.md` + `extract-taste` helpers (`--global` by default, or `--project`).
-3. Auto-configures detected MCP clients (Claude Desktop, Cursor, Windsurf, Antigravity) when confirmed or when `--configure-mcp` / `--yes` is passed, and prints the Claude Code `claude mcp add` one-liner.
+3. Auto-configures detected MCP clients (Claude Desktop, Cursor, Windsurf, Antigravity) when confirmed or when `--configure-mcp` / `--yes` is passed, and prints the Claude Code `claude mcp add` one-liner. When run from npm, clients are set to launch `npx -y pintaste@latest mcp`, so they update on restart; a source checkout points them at its own build.
 
 ```bash
 pintaste setup https://www.pinterest.com/studio/web-design/

@@ -175,7 +175,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/taste/comments.ts` | Comment mode state (`comments.json`): add/remove/claim/resolve, `applyTasteEdits()` (canvas `:root` + `digest.json` together), overrides re-applied after syncs, `.history/` snapshots and `undoLatest()` |
 | `src/taste/review.ts` | Local review server for `pintaste review` / `taste_open_review`: serves the taste folder on `127.0.0.1` with `assets/review/review.js` injected, and the `/__pintaste/api` state, comment, delete and undo endpoints |
 | `src/taste/open.ts` | Canvas auto-open policy (`auto` / `always` / `never`), per-platform opener command, and `openCanvasIfWanted()` used by `syncPinterestSource()` when the CLI or MCP server passes a policy |
-| `src/setup/mcp-clients.ts` | Client detection & safe JSON merge for Claude Desktop, Cursor, Windsurf, and Antigravity |
+| `src/setup/mcp-clients.ts` | Client detection & safe JSON merge for Claude Desktop, Cursor, Windsurf, and Antigravity; installed copies launch `npx -y pintaste@latest mcp`, a source checkout launches its own build |
 | `src/setup/wizard.ts` | Interactive & `--yes` setup wizard (`runSetupWizard`) |
 | `src/skill/install.ts` | Portable `SKILL.md` + `extract-taste` runtime installer (`--project` / `--global` / `--agents-md`) |
 | `src/mcp/server.ts` | Thin Taste MCP server registering 13 tools (including comment mode), 3 `taste://` resources, and 3 prompts |
