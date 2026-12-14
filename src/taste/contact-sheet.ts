@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import type { FetchImpl, NormalizedPin } from "../types.js";
 import { toSafeSlug } from "../pinterest/url.js";
 
@@ -178,7 +178,7 @@ export async function downloadAndStitchContactSheet(
   const width = cols * cellSize + (cols + 1) * gap;
   const height = rows * cellSize + (rows + 1) * gap;
 
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
   for (let i = 0; i < valid.length; i++) {
     const item = valid[i];
     const col = i % cols;

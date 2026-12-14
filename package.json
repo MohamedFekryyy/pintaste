@@ -1,13 +1,13 @@
 {
   "name": "pintaste",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "mcpName": "io.github.MohamedFekryyy/pintaste",
   "description": "Pinterest MCP server, CLI, and agent skill that turns any public Pinterest profile, board, or section into design taste for coding agents: palette, tokens, and a live-code canvas. No API key.",
   "license": "MIT",
   "author": "Fekry Aiad (https://github.com/MohamedFekryyy)",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.9.0"
   },
   "repository": {
     "type": "git",
@@ -32,6 +32,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "postbuild": "node scripts/make-bin-executable.mjs",
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "dev": "tsc --watch",
@@ -63,7 +64,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
     "express": "^5.2.1",
-    "sharp": "^0.34.0",
+    "sharp": "^0.35.6",
     "zod": "^3.24.1"
   },
   "devDependencies": {

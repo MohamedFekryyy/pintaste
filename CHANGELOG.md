@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-12-14
+
+### Added
+- **`pintaste --version` / `-v` (`src/cli.ts`)**: prints the installed version from `package.json`. Before, both printed "Unknown command".
+
+### Fixed
+- **`pintaste: permission denied` after a global install**: `tsc` writes `dist/cli.js` and `dist/mcp/stdio.js` as `0644`, and 0.6.1 was packed that way. A `postbuild` step (`scripts/make-bin-executable.mjs`) now marks every `bin` target executable, so the packed tarball carries `0755`. A test checks the built modes.
+- **Global install fails on Macs with Homebrew `vips`**: upgraded `sharp` from 0.34 to 0.35, which has no install script and always loads its prebuilt binary with bundled libvips. `sharp@0.34` tried to build from source whenever `pkg-config` found libvips 8.17.3 or later (Homebrew ships 8.18) and stopped the install with "Please add node-addon-api to your dependencies". `engines.node` is now `>=20.9.0`, matching sharp 0.35. See `docs/TROUBLESHOOTING.md` for the `SHARP_IGNORE_GLOBAL_LIBVIPS=1` workaround on older versions.
+
 ## [0.6.1] - 2026-12-08
 
 ### Changed

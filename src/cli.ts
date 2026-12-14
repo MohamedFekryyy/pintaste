@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "./config.js";
 import { startHttpServer } from "./mcp/http.js";
@@ -27,6 +28,13 @@ import { syncPinterestSource } from "./taste/sync.js";
 import { startCollectionWatcher } from "./taste/watcher.js";
 import type { RefreshMode } from "./types.js";
 
+/** The installed package's version, read from the package.json next to dist/. */
+function readPackageVersion(): string {
+  const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version?: string };
+  return pkg.version ?? "unknown";
+}
+
 function printHelp(): void {
   console.log(`pintaste — Agent-agnostic designer taste from Pinterest + extract-taste
 
@@ -50,6 +58,7 @@ Commands:
   pintaste install-skill [options]             Install SKILL.md into .agents/skills/pintaste/
   pintaste auth                                Show or launch optional Pinterest API v5 OAuth setup
   pintaste mcp [--http] [--port 3000]          Run the thin Taste MCP server (stdio or Streamable HTTP)
+  pintaste --version, -v                       Print the installed pintaste version
 
 Options:
   --slug <name>          Custom collection folder slug
@@ -162,6 +171,10 @@ async function main(): Promise<void> {
   const [, , rawCommand, ...rawRest] = process.argv;
   if (!rawCommand || rawCommand === "-h" || rawCommand === "--help" || rawCommand === "help") {
     printHelp();
+    return;
+  }
+  if (rawCommand === "--version" || rawCommand === "-v" || rawCommand === "version") {
+    console.log(readPackageVersion());
     return;
   }
 

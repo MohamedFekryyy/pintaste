@@ -1,5 +1,27 @@
 # Troubleshooting
 
+### `npm i -g pintaste` fails in `sharp` with "Please add node-addon-api to your dependencies"
+Pintaste 0.6.1 and earlier depended on `sharp@0.34`, whose install script builds from source whenever it finds a globally installed libvips through `pkg-config`, for example after `brew install vips` (or as a dependency of another Homebrew formula). Without a compiler toolchain and `node-addon-api` the build fails and the whole install stops. Pintaste 0.6.2 depends on `sharp@0.35`, which has no install script and always uses its prebuilt binary and bundled libvips, so a Homebrew libvips no longer matters. Upgrade:
+```bash
+npm i -g pintaste@latest
+```
+If you have to install 0.6.1 or earlier, tell sharp to ignore the global libvips:
+```bash
+SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm i -g pintaste@0.6.1
+```
+Do not add `node-addon-api` to work around it: that builds sharp against your Homebrew libvips, which then breaks when Homebrew upgrades it.
+
+---
+
+### `pintaste: permission denied` right after a global install
+The 0.6.1 package shipped `dist/cli.js` and `dist/mcp/stdio.js` without the execute bit. 0.6.2 marks every `bin` file executable when it builds (`scripts/make-bin-executable.mjs`). Upgrade with `npm i -g pintaste@latest`, or on 0.6.1 run:
+```bash
+chmod +x "$(npm root -g)/pintaste/dist/cli.js" "$(npm root -g)/pintaste/dist/mcp/stdio.js"
+```
+Check what you have installed with `pintaste --version`.
+
+---
+
 ### `zsh: command not found: pintaste` after `npm link`
 Homebrew Node installs global symlinks into `/opt/homebrew/Cellar/node/<version>/bin`, which may not be in your shell `PATH`. Symlink `pintaste` and `pintaste-mcp` into `~/.local/bin` (or any directory in your `PATH`):
 ```bash
