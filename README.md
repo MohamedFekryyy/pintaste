@@ -92,6 +92,15 @@ npx pintaste setup https://www.pinterest.com/<username>/<board>/
 npx skills add MohamedFekryyy/pintaste
 ```
 
+Or install the `pintaste` and `pintaste-mcp` commands globally (Node.js 20.9 or later), then check the version:
+
+```bash
+npm i -g pintaste@latest
+pintaste --version
+```
+
+> **Homebrew `vips` installed?** Pintaste 0.6.2 and later install cleanly next to it. On 0.6.1 or earlier, `sharp` tries to compile against Homebrew's libvips and fails with "Please add node-addon-api to your dependencies": upgrade, or install with `SHARP_IGNORE_GLOBAL_LIBVIPS=1`. See [Troubleshooting](docs/TROUBLESHOOTING.md).
+
 ### From source
 
 ```bash
@@ -202,6 +211,7 @@ And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailw
 | `pintaste install-skill` | Installs `SKILL.md` + `extract-taste` assets into `--project` or `--global` `.agents/skills/pintaste/` |
 | `pintaste auth` | Shows API v5 token setup or launches the `/auth` local browser OAuth flow |
 | `pintaste mcp [--http]` | Starts the Taste MCP server over `stdio` or stateless Streamable HTTP (`POST /mcp`) |
+| `pintaste --version` | Prints the installed version (also `-v`) |
 
 ### Pinterest MCP server surface ([docs/MCP.md](docs/MCP.md))
 

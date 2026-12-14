@@ -101,6 +101,9 @@ If `PINTEREST_APP_ID` and `PINTEREST_APP_SECRET` are set, launches the local `/a
 ### `pintaste mcp [--http] [--port 3000] [--dir <repo>]`
 Starts the Taste MCP server over `stdio` (default) or stateless Streamable HTTP (`--http`).
 
+### `pintaste --version` / `pintaste -v`
+Prints the installed version, read from the package's `package.json`.
+
 ---
 
 ## Global Flags Reference
