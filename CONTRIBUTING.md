@@ -19,3 +19,15 @@ npm test
 3. **Never commit secrets or reference imagery:** Keep `.env`, `taste/*/source.*`, `taste/*/.pins/`, `node_modules/`, and `dist/` out of git.
 4. **Preserve attributions:** Keep `THIRD_PARTY_NOTICES.md` and `assets/extract-taste/` notices intact.
 5. **Scope changes cleanly:** Add deterministic offline unit tests under `test/` (mocking HTTP via `fetchImpl` or synthetic `sharp` buffers so `npm test` runs offline).
+
+## Releasing
+
+1. In the release PR, bump `version` in `package.json`, `server.json` (both fields) and `MCP_SERVER_VERSION` in `src/mcp/server.ts` (`test/release-metadata.test.js` checks they match), and add a `CHANGELOG.md` entry.
+2. After merging, tag the merge commit and push the tag:
+   ```bash
+   git tag -a v0.6.3 -m v0.6.3
+   git push origin v0.6.3
+   ```
+3. `.github/workflows/release.yml` runs the checks, creates the GitHub Release with the packed tarball, and publishes to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers): no npm token is stored in the repository. It refuses a tag that does not match `package.json` and skips a version that is already on npm.
+
+Trusted publishing is configured on npmjs.com under the package's **Settings → Trusted Publisher**: GitHub Actions, repository `MohamedFekryyy/pintaste`, workflow `release.yml`.
