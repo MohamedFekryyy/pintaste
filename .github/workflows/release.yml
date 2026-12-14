@@ -30,12 +30,22 @@ jobs:
           generate_release_notes: true
           files: pintaste-*.tgz
 
-      - name: Publish to npm (if NPM_TOKEN is configured)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted publishing: npm exchanges this job's GitHub OIDC token for a
+      # short-lived publish credential, so no NPM_TOKEN secret is stored. The
+      # package's Trusted Publisher on npmjs.com must name this repository and
+      # release.yml. Provenance is attached automatically. Needs npm >= 11.5.1.
+      - name: Use npm 11 for trusted publishing
+        run: npm install -g npm@11
+
+      - name: Publish to npm
         run: |
-          if [ -n "$NODE_AUTH_TOKEN" ]; then
-            npm publish --provenance --access public
-          else
-            echo "NPM_TOKEN not set; skipping npm publish."
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+            exit 1
           fi
+          if npm view "pintaste@${VERSION}" version >/dev/null 2>&1; then
+            echo "pintaste@${VERSION} is already on npm; skipping publish."
+            exit 0
+          fi
+          npm publish --access public
