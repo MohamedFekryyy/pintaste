@@ -11,7 +11,7 @@
 | `index.html` | Yes | Self-contained canvas: `:root` CSS custom properties, `TASTE` header comment, and `<template>` pieces |
 | `canvas.js` | Yes | Interactive pan/zoom/`?solo=<id>` Shadow DOM canvas viewer (vendored MIT) |
 | `digest.json` | Yes | Measured OKLCH & hex swatches, polarity, warmth, aspect profile, pin metadata, `pinSignature`, `lastCheckedAt` |
-| `comments.json` | Yes | Comments left on the board in `pintaste review`, the agent's replies and changes, the board version, and token/rule overrides that later syncs keep |
+| `comments.json` | Yes | Comments left on the board page (`pintaste open`), the agent's replies and changes, the board version, and token/rule overrides that later syncs keep |
 | `.gitignore` | Yes | Excludes `source.*`, `.pins/`, `.check/`, and `.history/` so reference imagery and snapshots stay local |
 | `source.jpg` | No | Stitched 4×N numbered moodboard (`01`..`25`) used for visual inspection |
 | `.pins/` | No | High-res individual pins (`01-<id>.jpg`) for `pintaste measure crop/pick` |
@@ -63,7 +63,7 @@
 
 Instead of explaining a change in chat, people can point at it:
 
-1. `pintaste review [slug]` serves the canvas on `http://127.0.0.1:4317/` with a comment button next to every piece's label and a comments panel on the right (comment on a piece, or on the whole board).
+1. `pintaste open [slug]` serves the canvas on `http://127.0.0.1:4317/<slug>-<id>/` with a comment button next to every piece's label, a comments panel on the right (comment on a piece, or on the whole board), and a status line that says what is happening to the board.
 2. Their agent applies the comments (MCP prompt `apply-board-comments`). Token, rule and avoid changes go through `taste_update_tokens`, which rewrites the `:root` token in `index.html` and `designSystem` in `digest.json` together, so the board and the JSON never drift. Piece craft is edited in the `<template>` directly.
 3. The page reloads with the new board. Each applied comment shows the agent's one-line reply, the before/after of every token (with swatches), and the version it was saved as. **Undo** restores the board and digest from before the latest applied batch.
 

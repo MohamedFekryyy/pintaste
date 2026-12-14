@@ -24,7 +24,7 @@ flowchart LR
   C --> A1["CLI (pintaste)"]
   C --> A2["Portable Skill (.agents/skills/pintaste)"]
   C --> A3["Thin Taste MCP (13 tools + ImageContent)"]
-  C <-->|"comments.json"| R["Review page (pintaste review)"]
+  C <-->|"comments.json + live status"| R["Board page (pintaste open)"]
 ```
 
 ---
@@ -71,9 +71,9 @@ Every `digest.json` records `lastCheckedAt` and a SHA-256 `pinSignature` over th
 For real-time workflows, run `pintaste watch` in a terminal or set `PINTASTE_POLL_SECONDS > 0` on `pintaste-mcp` to emit MCP `notifications/resources/updated` (for subscribed `digest` and `canvas` URIs) and `notifications/resources/list_changed`.
 
 ### 5. Comment on the board, and your agent does the rest
-Explaining a design change in chat is slow. `pintaste review` opens your board on `127.0.0.1` with a comment button on every piece, so you can point at the thing that feels off ("make the orange warmer and softer, more like ripe mango") and leave it there. Comments land in `taste/<slug>/comments.json`.
+Explaining a design change in chat is slow. Every board has one page on `127.0.0.1` with a comment button on every piece, so you can point at the thing that feels off ("make the orange warmer and softer, more like ripe mango") and leave it there. Comments land in `taste/<slug>/comments.json`. A status line on the board says what is happening as it happens: reading your pins on the first sync, Draft until an agent refines it, Updating from Pinterest, Applying 2 comments, or Refined · v3.
 
-When you ask your agent to apply them (MCP prompt `apply-board-comments`), it treats each comment as a change to the system, not one swatch: `taste_update_tokens` rewrites the token in the canvas `:root` and in `digest.json` together, so the board and the JSON your agent builds from never drift apart. The page reloads with the new board, each comment shows the agent's one-line reply and a before/after diff, and the result is saved as a new version with one-click undo. Edits made through comments survive later pin syncs.
+When you ask your agent to "apply my pintaste board comments" (MCP prompt `apply-board-comments`), it treats each comment as a change to the system, not one swatch: `taste_update_tokens` rewrites the token in the canvas `:root` and in `digest.json` together, so the board and the JSON your agent builds from never drift apart. The page reloads with the new board, each comment shows the agent's one-line reply and a before/after diff, and the result is saved as a new version with one-click undo. Edits made through comments survive later pin syncs.
 
 ### 6. Original textures for image-capable agents
 Good design systems are not always flat CSS fills. When `pintaste` runs inside an agent that has image-generation tools or subagents, `SKILL.md` and the MCP server instructions explicitly invite the agent to generate original tactile assets (lime plaster, raw concrete, fine paper grain, brushed metal, woven linen, or custom hero visuals) matched to the extracted `:root` hex/OKLCH palette and lighting rules under `taste/<slug>/generated/`. Reference pins in `source.jpg` and `.pins/` remain strictly gitignored reference material.
@@ -128,10 +128,9 @@ pintaste @<username>
 # (a newly created canvas opens in your browser; add --no-open to skip)
 pintaste https://www.pinterest.com/<username>/<project-board>/
 
-# Inspect tokens & rules, open the canvas in your browser, export, refine, or watch live
+# Inspect tokens & rules, open the board, export, refine, or watch live
 pintaste inspect
-pintaste open
-pintaste review          # comment on pieces; ask your agent to "apply my board comments"
+pintaste open            # the board, with comments and live status; ask your agent to "apply my pintaste board comments"
 pintaste export --format tailwind
 pintaste refine
 pintaste watch
@@ -200,8 +199,7 @@ And `pintaste export interior --format tailwind` gives you a ready-to-drop Tailw
 | `pintaste link <url-or-slug>` | Binds an existing collection or URL to `.pintaste.json` in the project root |
 | `pintaste list` | Lists project-bound and global collections (`--json` supported) |
 | `pintaste inspect [slug-or-url]` | Reads `:root` tokens, rules, and palette (`--refresh auto\|force\|cache`) |
-| `pintaste open [slug]` | Opens `taste/<slug>/index.html` in your default browser |
-| `pintaste review [slug]` | Opens the board on `127.0.0.1:4317` for comments that your agent applies to the board and `digest.json` (`--port`, `--no-open`) |
+| `pintaste open [slug]` | Opens the board on `127.0.0.1:4317`, with comments your agent applies to the board and `digest.json`, and a live status line (`--port`, `--no-open`; `review` is the same command) |
 | `pintaste comments [slug]` | Lists the comments on a board with their status and the agent's replies (`--json`) |
 | `pintaste export [slug]` | Emits `--format css`, `tailwind` (`@theme`), or W3C `tokens` JSON |
 | `pintaste refine [slug]` | Refines canvas via Vision AI (`GEMINI`/`ANTHROPIC`/`OPENAI`), or outputs a ready-to-paste prompt (`--force` to overwrite) |
@@ -239,7 +237,7 @@ No clone needed: any MCP client that takes a `command` + `args` entry can run th
 The same launch command is described in [`server.json`](server.json) for the [MCP Registry](https://registry.modelcontextprotocol.io) (`io.github.MohamedFekryyy/pintaste`).
 
 - **13 Tools:** `taste_sync_source`, `taste_list_collections`, `taste_get_collection`, `taste_get_moodboard` (returns base64 JPEG `ImageContent` + indexed pin metadata), `taste_get_profile`, `taste_search_pins`, `taste_bind_project`, `taste_check_canvas` (writes solo renders into `taste/<slug>/.check/`), `taste_export_tokens`, and comment mode: `taste_get_comments`, `taste_update_tokens` (board `:root` and `digest.json` in one step), `taste_resolve_comments`, `taste_open_review`
-- **Opens new canvases:** when a sync creates a canvas, a local `stdio` server opens it in your default browser and reports `canvasOpen: { opened, reason }`, so the agent either tells you it is open or shows it with its own preview tool (`PINTASTE_OPEN=never` turns this off)
+- **Opens new boards:** when a sync creates a board, a local `stdio` server opens its page in your default browser while the pins are still being read, and reports `canvasOpen: { opened, reason, url }`, so the agent either tells you it is open or shows it with its own preview tool (`PINTASTE_OPEN=never` turns this off)
 - **3 Resources (subscribable via `resources/subscribe`):** `taste://collections`, `taste://collection/{slug}/canvas`, `taste://collection/{slug}/digest`
 - **3 Prompts:** `extract-board-taste`, `apply-project-taste`, `apply-board-comments`
 
@@ -250,7 +248,8 @@ The same launch command is described in [`server.json`](server.json) for the [MC
 | `PINTASTE_HOME` | `~/.pintaste` | Global registry and profile cache directory |
 | `PINTASTE_TTL_SECONDS` | `60` | Cache freshness window before live reads re-check Pinterest (`0` checks every read) |
 | `PINTASTE_POLL_SECONDS` | `0` | Background polling interval in `stdio` MCP mode (`>= 5` when enabled) |
-| `PINTASTE_OPEN` | `auto` | Open the canvas in your browser after a sync: `auto` (only a newly created canvas), `always`, or `never` |
+| `PINTASTE_OPEN` | `auto` | Open the board in your browser after a sync: `auto` (only a newly created board), `always`, or `never` |
+| `PINTASTE_BOARD_SERVER` | `on` | `off` opens boards as plain files, without the local board server (no comments or live status) |
 | `PINTEREST_ACCESS_TOKEN` | unset | Optional Pinterest API v5 bearer token for private/secret boards |
 | `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET` | unset | Optional OAuth 2.1 app credentials for `/auth` and hosted Streamable HTTP |
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | unset | Optional Vision provider keys for `pintaste refine` |

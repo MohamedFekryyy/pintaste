@@ -7,6 +7,8 @@ export interface CanvasOpenPolicy {
   mode: OpenMode;
   /** True when the caller cannot reach the user's desktop (remote Streamable HTTP transport). */
   remote?: boolean;
+  /** False opens the board file itself instead of the board on the local board server (PINTASTE_BOARD_SERVER=off). */
+  boardServer?: boolean;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   spawnImpl?: typeof spawn;
@@ -15,6 +17,8 @@ export interface CanvasOpenPolicy {
 export interface CanvasOpenResult {
   opened: boolean;
   reason: string;
+  /** The board's address on the local board server, when it is served there. */
+  url?: string;
 }
 
 export function parseOpenMode(raw: string | undefined): OpenMode {
@@ -57,7 +61,7 @@ export function decideCanvasOpen(created: boolean, policy: CanvasOpenPolicy): Ca
   return { opened: true, reason: "opened in the default browser" };
 }
 
-/** Open a canvas in the default browser when the policy allows it. Never throws. */
+/** Open a canvas file or board URL in the default browser when the policy allows it. Never throws. */
 export function openCanvasIfWanted(
   canvasPath: string,
   created: boolean,
@@ -66,15 +70,23 @@ export function openCanvasIfWanted(
   if (!policy) return { opened: false, reason: "not requested" };
   const decision = decideCanvasOpen(created, policy);
   if (!decision.opened) return decision;
+  return launchInBrowser(canvasPath, policy, decision.reason);
+}
 
-  const { command, args } = canvasOpenCommand(canvasPath, policy.platform);
+/** Hand a file path or URL to the platform opener, without asking the policy again. Never throws. */
+export function launchInBrowser(
+  target: string,
+  policy: Pick<CanvasOpenPolicy, "platform" | "spawnImpl"> = {},
+  reason = "opened in the default browser",
+): CanvasOpenResult {
+  const { command, args } = canvasOpenCommand(target, policy.platform);
   try {
     const child = (policy.spawnImpl ?? spawn)(command, args, { stdio: "ignore", detached: true });
     child.on("error", () => {
-      // No opener on this machine; the caller still returns the canvas path.
+      // No opener on this machine; the caller still returns the path or URL.
     });
     child.unref();
-    return decision;
+    return { opened: true, reason };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return { opened: false, reason: `could not start ${command}: ${detail}` };

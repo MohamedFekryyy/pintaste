@@ -443,7 +443,7 @@ export function writeTasteCanvasDirectory(
   // Edits people made through comments survive a rebuilt digest (and so a rebuilt starter canvas).
   applyCommentOverrides(tasteDir, digest);
   writeJsonAtomic(join(tasteDir, "digest.json"), digest);
-  writeFileSync(join(tasteDir, ".gitignore"), "source.*\n.pins/\n.check/\n.history/\n");
+  writeFileSync(join(tasteDir, ".gitignore"), "source.*\n.pins/\n.check/\n.history/\n.activity.json\n");
 
   const srcCanvasJs = join(ASSETS_EXTRACT_TASTE_DIR, "canvas.js");
   if (existsSync(srcCanvasJs)) {
