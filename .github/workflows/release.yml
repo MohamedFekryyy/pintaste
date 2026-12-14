@@ -49,3 +49,13 @@ jobs:
             exit 0
           fi
           npm publish --access public
+
+      # Keeps the official MCP Registry entry (server.json) on the released version.
+      # Signs in with this job's GitHub OIDC token, so no secret is stored. A registry
+      # outage must not fail a release that npm already has, hence continue-on-error.
+      - name: Publish to the MCP Registry
+        continue-on-error: true
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

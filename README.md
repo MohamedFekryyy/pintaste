@@ -10,6 +10,12 @@ the problem with normal pinterest integrations is two-fold. first, existing pint
 
 `pintaste` fixes both. point it at any public pinterest profile, board, or section (zero login or API keys), and it builds a live-code [`extract-taste`](https://github.com/ibelick/skills/tree/main/skills/extract-taste) canvas (`taste/<slug>/index.html` + `source.jpg` contact sheet + measured `digest.json`) that stays in sync as you pin new references, consumable by any coding or design agent over CLI, a portable `SKILL.md`, or a thin MCP server.
 
+**Try it in the browser, no install: [pintaste.design](https://pintaste.design)**. Paste a public board and see its measured palette, type and shapes.
+
+`pintaste` runs on your own machine. Your boards, taste files and any tokens stay local; nothing is sent to the maker.
+
+[![npm](https://img.shields.io/npm/v/pintaste.svg)](https://www.npmjs.com/package/pintaste)
+[![Website](https://img.shields.io/badge/site-pintaste.design-335CFF.svg)](https://pintaste.design)
 [![CI](https://github.com/MohamedFekryyy/pintaste/actions/workflows/ci.yml/badge.svg)](https://github.com/MohamedFekryyy/pintaste/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](package.json)
@@ -281,3 +287,5 @@ Built on the shoulders of two solid MIT projects:
 - [`aymandakirgh/pinterest-mcp`](https://github.com/aymandakirgh/pinterest-mcp): stateless OAuth 2.1 proxy and Pinterest API v5 retry/error patterns.
 
 Made by [Fekry Aiad](https://github.com/MohamedFekryyy). Released under the [MIT License](LICENSE).
+
+pintaste is an independent project. It is not affiliated with, endorsed by or sponsored by Pinterest, Inc. Pinterest is a trademark of Pinterest, Inc.
