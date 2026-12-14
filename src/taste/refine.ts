@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { PintasteConfig } from "../config.js";
 import type { FetchImpl } from "../types.js";
+import { clearActivity, setActivity } from "./activity.js";
 import { parseTasteCanvas } from "./canvas.js";
 import { ensureFreshCollection } from "./live.js";
 
@@ -169,126 +170,132 @@ export async function refineTasteCanvas(
     };
   }
 
-  const imageBase64 = readFileSync(fresh.paths.sheetPath).toString("base64");
-  const fetchImpl = options.fetchImpl ?? fetch;
-  let generatedHtml = "";
-  let truncated = false;
+  // The open board says the board is being refined until the new canvas lands (or this fails).
+  setActivity(fresh.paths.tasteDir, "refining");
+  try {
+    const imageBase64 = readFileSync(fresh.paths.sheetPath).toString("base64");
+    const fetchImpl = options.fetchImpl ?? fetch;
+    let generatedHtml = "";
+    let truncated = false;
 
-  if (provider === "gemini") {
-    const res = await fetchWithTimeout(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(options.config.geminiApiKey!)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                { inline_data: { mime_type: "image/jpeg", data: imageBase64 } },
-              ],
-            },
-          ],
-        }),
-      },
-      fetchImpl,
-    );
-    if (!res.ok) throw new Error(`Gemini API failed (${res.status}): ${await res.text()}`);
-    const payload = (await res.json()) as {
-      candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const cand = payload.candidates?.[0];
-    if (cand?.finishReason === "MAX_TOKENS") truncated = true;
-    generatedHtml = cand?.content?.parts?.[0]?.text ?? "";
-  } else if (provider === "anthropic") {
-    const res = await fetchWithTimeout(
-      "https://api.anthropic.com/v1/messages",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": options.config.anthropicApiKey!,
-          "anthropic-version": "2023-06-01",
+    if (provider === "gemini") {
+      const res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(options.config.geminiApiKey!)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: prompt },
+                  { inline_data: { mime_type: "image/jpeg", data: imageBase64 } },
+                ],
+              },
+            ],
+          }),
         },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
-          max_tokens: 8192,
-          messages: [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "image",
-                  source: { type: "base64", media_type: "image/jpeg", data: imageBase64 },
-                },
-                { type: "text", text: prompt },
-              ],
-            },
-          ],
-        }),
-      },
-      fetchImpl,
-    );
-    if (!res.ok) throw new Error(`Anthropic API failed (${res.status}): ${await res.text()}`);
-    const payload = (await res.json()) as {
-      stop_reason?: string;
-      content?: Array<{ text?: string }>;
-    };
-    if (payload.stop_reason === "max_tokens") truncated = true;
-    generatedHtml = payload.content?.[0]?.text ?? "";
-  } else {
-    const res = await fetchWithTimeout(
-      "https://api.openai.com/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${options.config.openaiApiKey!}`,
+        fetchImpl,
+      );
+      if (!res.ok) throw new Error(`Gemini API failed (${res.status}): ${await res.text()}`);
+      const payload = (await res.json()) as {
+        candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const cand = payload.candidates?.[0];
+      if (cand?.finishReason === "MAX_TOKENS") truncated = true;
+      generatedHtml = cand?.content?.parts?.[0]?.text ?? "";
+    } else if (provider === "anthropic") {
+      const res = await fetchWithTimeout(
+        "https://api.anthropic.com/v1/messages",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": options.config.anthropicApiKey!,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model: "claude-sonnet-4-20250514",
+            max_tokens: 8192,
+            messages: [
+              {
+                role: "user",
+                content: [
+                  {
+                    type: "image",
+                    source: { type: "base64", media_type: "image/jpeg", data: imageBase64 },
+                  },
+                  { type: "text", text: prompt },
+                ],
+              },
+            ],
+          }),
         },
-        body: JSON.stringify({
-          model: "gpt-4o",
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: prompt },
-                {
-                  type: "image_url",
-                  image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
-                },
-              ],
-            },
-          ],
-        }),
-      },
-      fetchImpl,
-    );
-    if (!res.ok) throw new Error(`OpenAI API failed (${res.status}): ${await res.text()}`);
-    const payload = (await res.json()) as {
-      choices?: Array<{ finish_reason?: string; message?: { content?: string } }>;
+        fetchImpl,
+      );
+      if (!res.ok) throw new Error(`Anthropic API failed (${res.status}): ${await res.text()}`);
+      const payload = (await res.json()) as {
+        stop_reason?: string;
+        content?: Array<{ text?: string }>;
+      };
+      if (payload.stop_reason === "max_tokens") truncated = true;
+      generatedHtml = payload.content?.[0]?.text ?? "";
+    } else {
+      const res = await fetchWithTimeout(
+        "https://api.openai.com/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${options.config.openaiApiKey!}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o",
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: prompt },
+                  {
+                    type: "image_url",
+                    image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
+                  },
+                ],
+              },
+            ],
+          }),
+        },
+        fetchImpl,
+      );
+      if (!res.ok) throw new Error(`OpenAI API failed (${res.status}): ${await res.text()}`);
+      const payload = (await res.json()) as {
+        choices?: Array<{ finish_reason?: string; message?: { content?: string } }>;
+      };
+      const choice = payload.choices?.[0];
+      if (choice?.finish_reason === "length") truncated = true;
+      generatedHtml = choice?.message?.content ?? "";
+    }
+
+    const cleaned = extractHtmlDocument(generatedHtml);
+    if (truncated || !/<\/html>/i.test(cleaned)) {
+      throw new Error(
+        `Vision provider "${provider}" returned truncated canvas HTML (missing </html>). Keeping existing canvas untouched.`,
+      );
+    }
+    if (!cleaned.includes("<template")) {
+      throw new Error(`Vision provider "${provider}" did not return valid <template> canvas HTML.`);
+    }
+
+    writeFileSync(fresh.paths.canvasPath, cleaned, "utf8");
+    const parsed = parseTasteCanvas(fresh.paths.canvasPath);
+    return {
+      slug: fresh.slug,
+      refined: true,
+      providerUsed: provider,
+      canvasPath: fresh.paths.canvasPath,
+      piecesCount: parsed?.pieces.length ?? 0,
     };
-    const choice = payload.choices?.[0];
-    if (choice?.finish_reason === "length") truncated = true;
-    generatedHtml = choice?.message?.content ?? "";
+  } finally {
+    clearActivity(fresh.paths.tasteDir, "refining");
   }
-
-  const cleaned = extractHtmlDocument(generatedHtml);
-  if (truncated || !/<\/html>/i.test(cleaned)) {
-    throw new Error(
-      `Vision provider "${provider}" returned truncated canvas HTML (missing </html>). Keeping existing canvas untouched.`,
-    );
-  }
-  if (!cleaned.includes("<template")) {
-    throw new Error(`Vision provider "${provider}" did not return valid <template> canvas HTML.`);
-  }
-
-  writeFileSync(fresh.paths.canvasPath, cleaned, "utf8");
-  const parsed = parseTasteCanvas(fresh.paths.canvasPath);
-  return {
-    slug: fresh.slug,
-    refined: true,
-    providerUsed: provider,
-    canvasPath: fresh.paths.canvasPath,
-    piecesCount: parsed?.pieces.length ?? 0,
-  };
 }

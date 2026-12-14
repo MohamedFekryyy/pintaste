@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "./config.js";
+import { readPackageVersion } from "./version.js";
 import { startHttpServer } from "./mcp/http.js";
 import { buildTasteMcpServer } from "./mcp/server.js";
 import { isPinterestInput, resolvePinterestInput } from "./pinterest/url.js";
@@ -15,8 +15,8 @@ import { ASSETS_EXTRACT_TASTE_DIR } from "./taste/canvas.js";
 import { exportTasteTokens, type ExportFormat } from "./taste/export.js";
 import { ensureFreshCollection, resolveDefaultSlug } from "./taste/live.js";
 import { readComments } from "./taste/comments.js";
-import { canvasOpenCommand, type CanvasOpenPolicy } from "./taste/open.js";
-import { startReviewServer } from "./taste/review.js";
+import { boardUrl, openBoardIfWanted } from "./taste/board-client.js";
+import type { CanvasOpenPolicy } from "./taste/open.js";
 import { refineTasteCanvas, type VisionProvider } from "./taste/refine.js";
 import {
   listAllSyncedCollections,
@@ -27,13 +27,6 @@ import {
 import { syncPinterestSource } from "./taste/sync.js";
 import { startCollectionWatcher } from "./taste/watcher.js";
 import type { RefreshMode } from "./types.js";
-
-/** The installed package's version, read from the package.json next to dist/. */
-function readPackageVersion(): string {
-  const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
-  const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version?: string };
-  return pkg.version ?? "unknown";
-}
 
 function printHelp(): void {
   console.log(`pintaste — Agent-agnostic designer taste from Pinterest + extract-taste
@@ -47,8 +40,8 @@ Commands:
   pintaste link <url-or-slug> [options]        Bind a collection to the current project (.pintaste.json)
   pintaste list [--dir <repo>] [--json]        List project-bound & globally synced collections
   pintaste inspect [slug-or-url] [options]     Inspect tokens, rules, palette (live-refreshes if stale)
-  pintaste open [slug] [--dir <repo>]          Open taste/<slug>/index.html in the default browser
-  pintaste review [slug] [--port 4317]         Open the board for comments; your agent applies them
+  pintaste open [slug] [--port 4317]           Open the board: comments, and live status as it changes
+                                               (review is the same command)
   pintaste comments [slug] [--json]            List the comments left on a board and their status
   pintaste export [slug] --format <fmt>        Export drop-in css, tailwind (@theme), or W3C tokens JSON
   pintaste refine [slug] [--provider <ai>]     Deep-refine canvas with Vision AI (or output agent prompt)
@@ -68,8 +61,8 @@ Options:
   --refresh <mode>       Live policy for inspect: auto (default), force, or cache
   --interval <sec>       Watch polling interval in seconds (default 60)
   --force                Overwrite an existing refined taste/<slug>/index.html
-  --open / --no-open     Always / never open the canvas in the browser after sync, link, or setup
-                         (default: open only a newly created canvas; see PINTASTE_OPEN)
+  --open / --no-open     Always / never open the board in the browser after sync, link, or setup
+                         (default: open only a newly created board; see PINTASTE_OPEN)
   --v5                   Prefer Pinterest API v5 (requires PINTEREST_ACCESS_TOKEN)
   --project / --global   Install skill to project (.agents/skills/) or global (~/.agents/skills/)
   --configure-mcp        Auto-register pintaste in detected MCP clients during setup
@@ -205,6 +198,7 @@ async function main(): Promise<void> {
   const openFlag = booleanFlag(flags, "open");
   const openPolicy: CanvasOpenPolicy = {
     mode: openFlag === true ? "always" : openFlag === false ? "never" : config.openMode,
+    boardServer: config.boardServer,
   };
 
   switch (command) {
@@ -429,19 +423,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    case "open": {
-      const slug = positional[0] ?? resolveDefaultSlug(config.pintasteHome, projectDir);
-      if (!slug) throw new Error("No collection found. Sync one first with `pintaste <url>`.");
-      const resolved = resolveCollectionPaths(slug, config.pintasteHome, projectDir);
-      if (!resolved || !existsSync(resolved.canvasPath)) {
-        throw new Error(`Canvas index.html not found for "${slug}".`);
-      }
-      const opener = canvasOpenCommand(resolved.canvasPath);
-      const code = await spawnAsync(opener.command, opener.args);
-      process.exit(code);
-      return;
-    }
-
+    case "open":
     case "review": {
       const slug = positional[0] ?? resolveDefaultSlug(config.pintasteHome, projectDir);
       if (!slug) throw new Error("No collection found. Sync one first with `pintaste <url>`.");
@@ -449,27 +431,43 @@ async function main(): Promise<void> {
       if (!resolved || !existsSync(resolved.canvasPath)) {
         throw new Error(`Canvas index.html not found for "${slug}".`);
       }
-      const handle = await startReviewServer({
+      // One board: served with comments and live status by the shared board server; the file only as a fallback.
+      const opened = await openBoardIfWanted({
+        home: config.pintasteHome,
         slug: resolved.slug,
         tasteDir: resolved.tasteDir,
-        port: numberFlag(flags, "port"),
+        created: true,
+        policy: { ...openPolicy, mode: openFlag === false ? "never" : "always" },
+        preferredPort: numberFlag(flags, "port"),
       });
+      let url = opened.url;
+      if (!url && openFlag === false && config.boardServer) {
+        url = await boardUrl({
+          home: config.pintasteHome,
+          slug: resolved.slug,
+          tasteDir: resolved.tasteDir,
+          preferredPort: numberFlag(flags, "port"),
+        }).catch(() => undefined);
+      }
       if (asJson) {
-        console.log(JSON.stringify({ slug: resolved.slug, url: handle.url, commentsPath: join(resolved.tasteDir, "comments.json") }));
+        console.log(
+          JSON.stringify({
+            slug: resolved.slug,
+            url: url ?? null,
+            canvasPath: resolved.canvasPath,
+            commentsPath: join(resolved.tasteDir, "comments.json"),
+            opened,
+          }),
+        );
+        return;
+      }
+      if (url) {
+        console.log(`${resolved.slug}: ${url}${opened.opened ? " (opened in your browser)" : ""}`);
+        console.log(`Comment on any piece there; ask your agent to "apply my board comments" and the board updates live.`);
       } else {
-        console.log(`Comments are open on ${resolved.slug}: ${handle.url}`);
-        console.log(`They are saved to ${join(resolved.tasteDir, "comments.json")}.`);
-        console.log(`Ask your agent to "apply my board comments" and the board updates here. Ctrl+C to stop.`);
+        console.log(`${resolved.slug}: ${resolved.canvasPath}${opened.opened ? " (opened in your browser)" : ""}`);
+        if (!opened.opened) console.log(`Not opened: ${opened.reason}.`);
       }
-      if (openFlag !== false) {
-        const opener = canvasOpenCommand(handle.url);
-        spawn(opener.command, opener.args, { stdio: "ignore", detached: true }).on("error", () => undefined).unref();
-      }
-      await new Promise<void>((resolveStop) => {
-        const stop = () => void handle.close().then(resolveStop);
-        process.once("SIGINT", stop);
-        process.once("SIGTERM", stop);
-      });
       return;
     }
 

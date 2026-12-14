@@ -32,7 +32,7 @@ flowchart TD
   Store --> CLI["Unified CLI (src/cli.ts)"]
   Store --> Skill["Portable Skill (skills/pintaste/SKILL.md)"]
   Store --> MCP["Thin Taste MCP (src/mcp/server.ts)"]
-  Disk <--> Review["Review Page (src/taste/review.ts + assets/review/review.js)"]
+  Disk <--> Review["Board server (src/taste/board-server.ts + review.ts + assets/review/)"]
   Review -->|"comments.json"| MCP
   MCP -->|"taste_update_tokens: :root + designSystem together"| Disk
 ```
@@ -94,24 +94,34 @@ People comment on pieces of their board; their agent applies each comment to `in
 
 ```mermaid
 sequenceDiagram
-  participant P as Person (review page)
-  participant R as Review server (127.0.0.1)
+  participant P as Person (board page)
+  participant R as Board server (127.0.0.1)
   participant F as taste/<slug>/
   participant A as Agent (MCP)
-  P->>R: POST /__pintaste/api/comments
+  P->>R: POST /<board>/__pintaste/api/comments
   R->>F: comments.json (status open)
   A->>F: taste_get_comments → status working, snapshot to .history/
   A->>F: taste_update_tokens → :root in index.html + designSystem in digest.json, overrides recorded
   A->>F: edits <template> pieces directly (optional)
   A->>F: taste_resolve_comments → status applied, revision + 1, batch into history
   R-->>P: /state poll (1.5s): reloads on new index.html, shows reply + diff + version
-  P->>R: POST /__pintaste/api/undo → restore snapshot, status reverted
+  P->>R: POST /<board>/__pintaste/api/undo → restore snapshot, status reverted
 ```
 
 - **State:** `comments.json` holds `revision` (board version), `comments[]` (`open` → `working` → `applied` / `declined`, or `reverted` after undo), the open `batch` (snapshot id plus changes recorded while it is open), `history` (last 20 applied batches) and `overrides`.
 - **Overrides:** token, rule and avoid edits made through comments are stored once and re-applied by `writeTasteCanvasDirectory()` whenever a sync rebuilds `digest.json`. A starter canvas with applied comments is protected from regeneration (`hasAppliedComments()` in `sync.ts` and `live.ts`), like a refined one.
 - **Board edits:** `setRootTokensInHtml()` rewrites a token in the first `:root` that declares it, or adds it to the `:root` with the most `--taste-*` tokens; scoped overrides and the `--canvas*` chrome are left alone.
-- **Review page:** `review.ts` serves the taste folder with `review.js` injected before `</body>`; `canvas.js` stays the vendored original. `review.js` adds a comment button to each `.tc-bar` and renders the panel inside a shadow root.
+- **Board page:** `review.ts` serves the taste folder with `review.js` injected before `</body>`; `canvas.js` stays the vendored original. `review.js` adds a comment button to each `.tc-bar`, the status line, and the panel inside a shadow root. Before the first sync writes `index.html`, the same address serves a reading page (`reading.js`) that follows the sync and reloads into the board.
+
+## One Board Server (`src/taste/board-server.ts`, `src/taste/board-client.ts`, `src/taste/activity.ts`)
+
+Every board has one page. A single detached process serves every board at `http://127.0.0.1:4317/<slug>-<sha1(tasteDir)[0:6]>/`.
+
+- **Start and reuse:** `ensureBoardServer()` reads `<PINTASTE_HOME>/board-server.json`, says hello to the port it names, and reuses a server of the same version. Otherwise it asks an older one to shut down and spawns `dist/taste/board-server.js` detached (`--home`, `--port`, `--idle`), preferring port `4317` and falling back to a free one. `registerBoard()` adds a board and returns its URL; the server also finds registry collections on its own.
+- **Stops by itself:** board pages poll `/state` every 1.5 s, and every request counts as activity. After 30 minutes without one the server removes its state file and exits.
+- **Who opens it:** `openBoardIfWanted()` (sync, `pintaste open`, `taste_open_review`) applies the `PINTASTE_OPEN` policy, then launches the board URL. If the server cannot start, or `PINTASTE_BOARD_SERVER=off`, it falls back to opening `index.html`. A first sync opens the board as soon as the pins are known, so the person watches it being read.
+- **Activity:** syncs, live refreshes, `pintaste refine` and `taste_get_moodboard` (on a starter) write `taste/<slug>/.activity.json`: the current kind (`reading`, `updating`, `refining`) and step, and the last finished sync (`created` / `updated`, new pin count). Entries expire (5 minutes for syncs, 30 for refining) so a crashed writer never leaves a stuck status. The file is gitignored and never served.
+- **Phase:** `boardState()` folds files into one phase, most urgent first: `reading` / `waiting` (no canvas yet), `updating`, `applying` (a claimed comment batch), `refining`, `draft` (starter), `refined`.
 
 ---
 
@@ -148,7 +158,7 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | Path | Responsibility |
 | --- | --- |
 | `src/types.ts` | Core TypeScript contracts (`NormalizedPin`, `NormalizedCollection`, `PaletteSwatch`, `VisualDigest`, `FormProfile`, `AccentColor`, `DigestGradient`, `LiveSyncStatus`, `ProjectBinding`, `GlobalRegistry`, `ParsedTasteCanvas`) |
-| `src/config.ts` | Environment variable loader (`loadConfig`) with defaults for Pinterest v5, HTTP/OAuth, `PINTASTE_HOME`, `PINTASTE_TTL_SECONDS`, `PINTASTE_POLL_SECONDS`, and `PINTASTE_OPEN` |
+| `src/config.ts` | Environment variable loader (`loadConfig`) with defaults for Pinterest v5, HTTP/OAuth, `PINTASTE_HOME`, `PINTASTE_TTL_SECONDS`, `PINTASTE_POLL_SECONDS`, `PINTASTE_OPEN`, and `PINTASTE_BOARD_SERVER` |
 | `src/cli.ts` | Unified CLI (`setup`, URL shorthand, `sync`, `link`, `list`, `inspect`, `open`, `watch`, `measure`, `check`, `install-skill`, `auth`, `mcp`) |
 | `src/pinterest/url.ts` | URL, `@handle`, `pin.it`, regional domain, and `v5:board:<id>` parser + `isPinterestInput` + path-safe `toSafeSlug` |
 | `src/pinterest/public-client.ts` | Zero-auth public scraper parsing `__PWS_INITIAL_PROPS__` and `.rss` feeds, upgrading `236x` → `736x`, and supporting 0-pin empty boards |
@@ -173,7 +183,12 @@ Tokens are encrypted using `TokenCipher` (AES-256-GCM with domain-separated AAD 
 | `src/taste/live.ts` | `ensureFreshCollection()`, `diffPins()`, `isDigestStale()`, and `resolveDefaultSlug()` |
 | `src/taste/watcher.ts` | Non-overlapping interval polling (`startCollectionWatcher`) |
 | `src/taste/comments.ts` | Comment mode state (`comments.json`): add/remove/claim/resolve, `applyTasteEdits()` (canvas `:root` + `digest.json` together), overrides re-applied after syncs, `.history/` snapshots and `undoLatest()` |
-| `src/taste/review.ts` | Local review server for `pintaste review` / `taste_open_review`: serves the taste folder on `127.0.0.1` with `assets/review/review.js` injected, and the `/__pintaste/api` state, comment, delete and undo endpoints |
+| `src/taste/review.ts` | Board page handler: serves each taste folder at `/<slug>-<id>/` with `assets/review/review.js` injected (or the reading page before `index.html` exists), the per-board `/__pintaste/api` state, comment, delete and undo endpoints, board registration, hello and shutdown; `boardState()` / `boardPhase()` for the status line |
+| `src/taste/board-server.ts` | The shared detached board server: one process for every board, its state file `board-server.json`, and the idle exit |
+| `src/taste/board-client.ts` | `ensureBoardServer()` (start or reuse), `registerBoard()`, `boardUrl()`, and `openBoardIfWanted()` with its plain-file fallback |
+| `src/taste/activity.ts` | `.activity.json`: what is happening to a board (reading, updating, refining and the current step) and the last finished sync |
+| `src/version.ts` | `readPackageVersion()`, shared by the CLI and the board server |
+| `assets/review/reading.js` | The page a board shows while its first sync reads the pins |
 | `src/taste/open.ts` | Canvas auto-open policy (`auto` / `always` / `never`), per-platform opener command, and `openCanvasIfWanted()` used by `syncPinterestSource()` when the CLI or MCP server passes a policy |
 | `src/setup/mcp-clients.ts` | Client detection & safe JSON merge for Claude Desktop, Cursor, Windsurf, and Antigravity; installed copies launch `npx -y pintaste@latest mcp`, a source checkout launches its own build |
 | `src/setup/wizard.ts` | Interactive & `--yes` setup wizard (`runSetupWizard`) |

@@ -116,7 +116,8 @@ test("Sync opens the canvas on first creation only, unless the mode says otherwi
           );
     const source = "https://www.pinterest.com/studio/open-board/";
     const { calls, spawnImpl } = recordingSpawn();
-    const auto = { mode: "auto", ...desktop, spawnImpl };
+    // boardServer: false opens the board file itself; the shared board server has its own test.
+    const auto = { mode: "auto", ...desktop, spawnImpl, boardServer: false };
 
     const first = await syncPinterestSource(source, { config, fetchImpl, open: auto });
     assert.equal(first.canvasCreated, true);

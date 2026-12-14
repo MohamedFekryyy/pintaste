@@ -42,7 +42,7 @@ Fetches pins, stitches `source.jpg` + `.pins/`, measures the palette, recurring 
 - Use `--link` to also bind to `.pintaste.json`.
 - Use `--out <dir>` to write `<dir>/<slug>/` directly.
 - Re-syncing preserves an already-refined `index.html` unless `--force` is passed.
-- When the sync creates a new canvas, it opens `index.html` in the default browser. Re-syncs of an existing collection do not. Pass `--open` to open every time or `--no-open` to never open, or set `PINTASTE_OPEN=auto|always|never`. The same applies to `link` and `setup`. Nothing opens in CI, over SSH, or on Linux without a display. `--json` output reports `canvasCreated` and `canvasOpen: { opened, reason }`.
+- When the sync creates a new board, it opens the board page in the default browser as soon as the pins are known: the page follows the sync and becomes the board when it is ready. Re-syncs of an existing collection do not open anything; an open board shows "Updating from Pinterest". Pass `--open` to open every time or `--no-open` to never open, or set `PINTASTE_OPEN=auto|always|never`. The same applies to `link` and `setup`. Nothing opens in CI, over SSH, or on Linux without a display. `--json` output reports `canvasCreated` and `canvasOpen: { opened, reason, url }`.
 
 ### `pintaste link <url-or-slug> [--dir <repo>] [--limit 16]`
 Binds an existing synced collection slug or new Pinterest URL to `<repo>/.pintaste.json`.
@@ -55,13 +55,14 @@ Checks freshness according to `--refresh` (default `auto`), prints live delta no
 - If `[slug-or-url]` is omitted, automatically resolves the active project collection or global profile.
 - Passing a Pinterest URL directly syncs it on the fly if not cached yet.
 
-### `pintaste open [slug] [--dir <repo>]`
-Opens `taste/<slug>/index.html` in the default browser (`open` on macOS, `xdg-open` on Linux, `explorer.exe` on Windows). Defaults to the active project/profile collection if `[slug]` is omitted.
+### `pintaste open [slug] [--port 4317] [--no-open] [--dir <repo>] [--json]`
+Opens the board: the one board page, with comments and a live status line. The shared board server serves it on `http://127.0.0.1:4317/<slug>-<id>/`; `open` starts that server when it is not running, and it stops by itself about 30 minutes after the last board tab closes. The status line says what is happening as it happens: Draft, Updating from Pinterest, Your agent is refining this board, Applying 2 comments, comments waiting, or Refined · v3. Comments are saved to `taste/<slug>/comments.json`; ask your agent to "apply my pintaste board comments" (MCP prompt `apply-board-comments`) and it updates `index.html` and `digest.json` together, and the page reloads with each applied comment, its diff and the new version. **Undo** in the panel restores the board and digest from before the latest applied batch. Defaults to the active project/profile collection.
+- The server answers only `127.0.0.1` / `localhost` hosts, refuses cross-origin writes, and never serves dotfiles (`.pins/`, `.history/`, `.activity.json`).
+- `--port` is the port to try first when the server has to start. `--no-open` prints the URL without opening a browser. `--json` prints `{ slug, url, canvasPath, commentsPath, opened }`.
+- With `PINTASTE_BOARD_SERVER=off`, opens `taste/<slug>/index.html` as a plain file (no comments or status).
 
-### `pintaste review [slug] [--port 4317] [--no-open] [--dir <repo>] [--json]`
-Opens the board for comments. Starts a local review server on `127.0.0.1` (port `4317`, or a free port when it is taken) that serves `taste/<slug>/` with a comment layer: a comment button on every piece's label and a comments panel. Comments are saved to `taste/<slug>/comments.json`. Ask your agent to "apply my board comments" (MCP prompt `apply-board-comments`); it updates `index.html` and `digest.json` together, and the page reloads with each applied comment, its diff and the new version. **Undo** in the panel restores the board and digest from before the latest applied batch. Defaults to the active project/profile collection. Stop with `Ctrl+C`.
-- The server answers only `127.0.0.1` / `localhost` hosts, refuses cross-origin writes, and never serves dotfiles (`.pins/`, `.history/`).
-- `--no-open` prints the URL without opening a browser. `--json` prints `{ slug, url, commentsPath }`.
+### `pintaste review [slug]`
+The same as `pintaste open`; kept for scripts and habits from 0.6.
 
 ### `pintaste comments [slug] [--dir <repo>] [--json]`
 Lists the comments left on a board with their status (`open`, `working`, `applied`, `declined`, `reverted`), the agent's reply, and the current board version. `--json` prints the whole `comments.json` state.
@@ -119,13 +120,13 @@ Prints the installed version, read from the package's `package.json`.
 | `--provider <ai>` | `refine` | `auto` (default), `gemini`, `anthropic`, or `openai` |
 | `--interval <sec>` | `watch` | Polling interval in seconds (default `60`) |
 | `--force` | `sync`, `link`, `refine` | Overwrite an existing refined `index.html` |
-| `--open` / `--no-open` | `sync`, `link`, `setup`, `review`, URL shorthand | Always / never open the canvas in the browser afterwards (default: only a newly created canvas; overrides `PINTASTE_OPEN`) |
+| `--open` / `--no-open` | `sync`, `link`, `setup`, `open`, `review`, URL shorthand | Always / never open the canvas in the browser afterwards (default: only a newly created canvas; overrides `PINTASTE_OPEN`) |
 | `--v5` | `sync`, `link` | Prefer Pinterest API v5 over public scraping |
 | `--project` / `--global` | `setup`, `install-skill` | Scope for installing `SKILL.md` |
 | `--configure-mcp` / `--no-configure-mcp` | `setup` | Enable or opt out of merging `pintaste` into detected MCP client configs |
 | `--yes` | `setup` | Run non-interactively using defaults/flags |
 | `--agents-md` | `install-skill` | Add taste instructions to `AGENTS.md` |
 | `--http` / `--port <n>` | `mcp`, `auth` | Run Streamable HTTP server on port `<n>` (default `3000`) |
-| `--port <n>` | `review` | Port for the local review page (default `4317`) |
+| `--port <n>` | `open`, `review` | Port to try first when the board server starts (default `4317`) |
 | `--tmp <dir>` | `check` | Custom temp directory for `measure.mjs check` screenshots |
 | `--json` | `setup`, `sync`, `link`, `list`, `inspect`, `install-skill`, `review`, `comments` | Emit machine-readable JSON |

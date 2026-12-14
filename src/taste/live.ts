@@ -11,6 +11,7 @@ import type {
   RefreshMode,
   VisualDigest,
 } from "../types.js";
+import { clearActivity, finishSync, setActivity } from "./activity.js";
 import { analyzeCollectionVisuals } from "./analyzer.js";
 import { parseTasteCanvas, writeTasteCanvasDirectory } from "./canvas.js";
 import { applyCommentOverrides, hasAppliedComments } from "./comments.js";
@@ -280,6 +281,11 @@ export async function ensureFreshCollection(
 
     // Pins changed (or missing moodboard needs re-stitch): preserve refined index.html
     const pinDiff = diffPins(digest.pins, sampledNewPins);
+    setActivity(resolved.tasteDir, "updating", {
+      step: "download",
+      pinCount: latestCollection.pinCount,
+      sampledCount: sampledNewPins.length,
+    });
     let newDigest: VisualDigest;
     let sheetBuffer: Buffer | undefined;
     let sheetWidth: number | undefined;
@@ -306,6 +312,7 @@ export async function ensureFreshCollection(
       sheetBuffer = sheet.sheetBuffer;
       sheetWidth = sheet.width;
       sheetHeight = sheet.height;
+      setActivity(resolved.tasteDir, "updating", { step: "measure" });
       newDigest = await analyzeCollectionVisuals(
         { ...latestCollection, slug: resolved.slug },
         sheet.downloaded,
@@ -317,6 +324,7 @@ export async function ensureFreshCollection(
 
     // Comments people applied to a starter canvas protect it just like a refined one.
     const isRefined = canvas?.status === "refined" || hasAppliedComments(resolved.tasteDir);
+    setActivity(resolved.tasteDir, "updating", { step: "write" });
     writeTasteCanvasDirectory(resolved.tasteDir, newDigest, {
       force: !isRefined,
       sheetBuffer,
@@ -366,6 +374,12 @@ export async function ensureFreshCollection(
       });
     }
 
+    finishSync(resolved.tasteDir, {
+      kind: "updated",
+      newPins: pinDiff.newPins.length,
+      pinCount: newDigest.pinCount,
+    });
+
     return {
       slug: resolved.slug,
       paths: resolved,
@@ -385,6 +399,7 @@ export async function ensureFreshCollection(
       },
     };
   } catch (err) {
+    clearActivity(resolved.tasteDir, "updating");
     return {
       slug: resolved.slug,
       paths: resolved,

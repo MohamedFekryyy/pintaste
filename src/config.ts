@@ -20,6 +20,8 @@ export interface PintasteConfig {
   ttlSeconds: number;
   pollSeconds: number;
   openMode: OpenMode;
+  /** Serve boards on the local board server (comments, live status). Off: open the board file directly. */
+  boardServer: boolean;
   geminiApiKey?: string;
   anthropicApiKey?: string;
   openaiApiKey?: string;
@@ -67,6 +69,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig
     ttlSeconds: parseNonNegativeInt(env.PINTASTE_TTL_SECONDS, 60),
     pollSeconds: parseNonNegativeInt(env.PINTASTE_POLL_SECONDS, 0),
     openMode: parseOpenMode(env.PINTASTE_OPEN),
+    boardServer: !/^(0|off|false|no)$/i.test(env.PINTASTE_BOARD_SERVER?.trim() ?? ""),
     geminiApiKey: env.GEMINI_API_KEY?.trim() || undefined,
     anthropicApiKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
     openaiApiKey: env.OPENAI_API_KEY?.trim() || undefined,

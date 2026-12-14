@@ -49,7 +49,7 @@ npm run start:http
 - `GET /.well-known/oauth-protected-resource` (RFC 9728) and `GET /.well-known/oauth-authorization-server` (RFC 8414) advertise OAuth 2.1 discovery.
 - `POST /register` (RFC 7591), `GET /authorize` (PKCE `S256`), and `POST /token` seal each caller's Pinterest token inside an AES-256-GCM bearer token (`src/auth/tokens.ts`) with zero server-side storage.
 - Default read-only scopes requested: `user_accounts:read,boards:read,boards:read_secret,pins:read,pins:read_secret`.
-- Comment mode stays on the user's machine. The hosted server still offers `taste_get_comments`, `taste_update_tokens` and `taste_resolve_comments` for collections it can read, but `taste_open_review` refuses to start a review page and tells the agent to ask the user to run `npx pintaste review` locally. The review page itself binds to `127.0.0.1` only and is never exposed by the HTTP server.
+- Comment mode stays on the user's machine. The hosted server still offers `taste_get_comments`, `taste_update_tokens` and `taste_resolve_comments` for collections it can read, but `taste_open_review` refuses to start a review page and tells the agent to ask the user to run `npx pintaste open` locally. The board server itself binds to `127.0.0.1` only and is never exposed by the HTTP server.
 
 ---
 
@@ -62,7 +62,8 @@ Matches `src/config.ts` and `.env.example`:
 | `PINTASTE_HOME` | `~/.pintaste` | Global taste registry & synced profile/board cache directory |
 | `PINTASTE_TTL_SECONDS` | `60` | Freshness TTL before `refresh: "auto"` checks Pinterest (`0` = always live) |
 | `PINTASTE_POLL_SECONDS` | `0` | Background polling interval in `stdio` MCP mode (`> 0` emits `resources/updated`) |
-| `PINTASTE_OPEN` | `auto` | Open a canvas in the default browser after a sync: `auto` (only a newly created canvas), `always`, or `never`. A Streamable HTTP server never opens in `auto` |
+| `PINTASTE_OPEN` | `auto` | Open a board in the default browser after a sync: `auto` (only a newly created board), `always`, or `never`. A Streamable HTTP server never opens in `auto` |
+| `PINTASTE_BOARD_SERVER` | `on` | `off` never starts the local board server: boards open as plain files, without comments or live status |
 | `PINTEREST_ACCESS_TOKEN` | — | Optional Pinterest API v5 bearer token for secret boards / `v5:board:<id>` |
 | `PINTEREST_APP_ID` | — | Pinterest app ID for `/auth` and OAuth 2.1 proxy |
 | `PINTEREST_APP_SECRET` | — | Pinterest app secret for OAuth token exchange |

@@ -52,18 +52,23 @@ A newly created public board with 0 pins scaffolds a valid waiting `index.html` 
 ---
 
 ### A browser tab opens after syncing, or does not open when expected
-- A sync that creates a new canvas opens `taste/<slug>/index.html` in the default browser. Re-syncing an existing collection does not.
+- A sync that creates a new board opens it in the default browser as soon as the pins are known: the page follows the sync step by step and becomes the board when it is ready. Re-syncing an existing collection does not open anything; an open board says "Updating from Pinterest" instead.
 - To turn it off, pass `--no-open` on the CLI or set `PINTASTE_OPEN=never` (in your shell, or in the MCP client's `env` block). `PINTASTE_OPEN=always` or `--open` opens on every sync.
 - Nothing opens in CI, over SSH, on Linux without `DISPLAY` / `WAYLAND_DISPLAY`, or from the Streamable HTTP server, because none of those can reach your desktop. The tool result still returns `canvasPath`; run `pintaste open [slug]` or let your agent show it.
 
 ---
 
-### Comments stay "Waiting for your agent"
-- Comments are only picked up when your agent runs. Ask it to "apply my board comments" (MCP prompt `apply-board-comments`), or check them yourself with `pintaste comments`.
+### There is a `pintaste` process running in the background
+That is the board server: one process on `127.0.0.1:4317` (or a free port) that serves every board with comments and its live status line. `pintaste open`, a sync, or an agent starts it when a board opens, and it stops by itself about 30 minutes after the last board tab closes. Its port is recorded in `~/.pintaste/board-server.json`. To never start it, set `PINTASTE_BOARD_SERVER=off`: boards then open as plain files, without comments or status.
+
+---
+
+### Comments stay "Saved · waiting for your agent"
+- Nothing hands comments to your agent on its own: it picks them up when you ask it, in its chat, to "apply my pintaste board comments" (MCP prompt `apply-board-comments`). The board's status line and the comments panel say so while comments wait, with a button to copy that phrase.
+- Your agent needs pintaste's MCP tools to claim and resolve comments. Check that pintaste is in its MCP config (for Antigravity, `~/.gemini/antigravity/mcp_config.json`); `npx pintaste@latest setup --configure-mcp --yes` adds it to every client it finds. An agent that only runs the `pintaste` CLI can read comments with `pintaste comments` but cannot mark them applied.
 - The agent must use the same collection: `pintaste comments` prints the slug and the path of `comments.json`.
-- The review page needs `pintaste review` (or the MCP tool `taste_open_review`) running. Opening `index.html` straight from disk shows the canvas without the comment layer.
+- Comments need the board page (`pintaste open`, or the MCP tool `taste_open_review`). With `PINTASTE_BOARD_SERVER=off` the board opens as a plain file without the comment layer.
 - **Undo** is unavailable while the agent is still working on a batch; it comes back once the agent resolves the comments.
-- If port `4317` is taken, `pintaste review` picks a free port and prints it. Use `--port <n>` to choose one.
 
 ---
 

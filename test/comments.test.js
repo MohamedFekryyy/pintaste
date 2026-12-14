@@ -180,18 +180,23 @@ test("The review server serves the board with the comment layer and guards its A
   writeFileSync(join(dir, ".pins", "a.jpg"), "x");
   const handle = await startReviewServer({ slug: "test", tasteDir: dir, port: 0 });
   const { port } = handle;
+  const base = new URL(handle.url).pathname.replace(/\/$/, "");
   try {
-    const page = await http(port, "GET", "/");
+    assert.match(base, /^\/test-[0-9a-f]{6}$/);
+    const page = await http(port, "GET", `${base}/`);
     assert.equal(page.status, 200);
     assert.match(page.body, /<script src="\/__pintaste\/review.js" defer><\/script>\n<\/body>/);
     assert.equal((await http(port, "GET", "/__pintaste/review.js")).status, 200);
 
-    const state = JSON.parse((await http(port, "GET", "/__pintaste/api/state")).body);
+    const state = JSON.parse((await http(port, "GET", `${base}/__pintaste/api/state`)).body);
     assert.equal(state.name, "Test board");
     assert.equal(state.revision, 1);
+    assert.equal(state.phase, "refined");
+    assert.equal((await http(port, "GET", "/nope-000000/")).status, 404);
+    assert.equal((await http(port, "GET", base)).status, 308);
 
     const json = { "Content-Type": "application/json" };
-    const created = await http(port, "POST", "/__pintaste/api/comments", {
+    const created = await http(port, "POST", `${base}/__pintaste/api/comments`, {
       headers: json,
       body: JSON.stringify({ text: "Softer corners", piece: "palette", pieceName: "Palette" }),
     });
@@ -199,25 +204,25 @@ test("The review server serves the board with the comment layer and guards its A
     const id = JSON.parse(created.body).comment.id;
     assert.equal(readComments(dir).comments[0].text, "Softer corners");
 
-    assert.equal((await http(port, "GET", "/", { headers: { Host: "evil.example:80" } })).status, 403);
-    assert.equal((await http(port, "GET", "/.pins/a.jpg")).status, 404);
-    assert.equal((await http(port, "GET", "/comments.json.lock")).status, 404);
-    assert.equal((await http(port, "GET", "/%2e%2e/%2e%2e/etc/passwd")).status, 404);
-    const cross = await http(port, "POST", "/__pintaste/api/comments", {
+    assert.equal((await http(port, "GET", `${base}/`, { headers: { Host: "evil.example:80" } })).status, 403);
+    assert.equal((await http(port, "GET", `${base}/.pins/a.jpg`)).status, 404);
+    assert.equal((await http(port, "GET", `${base}/comments.json.lock`)).status, 404);
+    assert.equal((await http(port, "GET", `${base}/%2e%2e/%2e%2e/etc/passwd`)).status, 404);
+    const cross = await http(port, "POST", `${base}/__pintaste/api/comments`, {
       headers: { ...json, Origin: "https://evil.example" },
       body: JSON.stringify({ text: "x" }),
     });
     assert.equal(cross.status, 403);
-    const plain = await http(port, "POST", "/__pintaste/api/comments", {
+    const plain = await http(port, "POST", `${base}/__pintaste/api/comments`, {
       headers: { "Content-Type": "text/plain" },
       body: JSON.stringify({ text: "x" }),
     });
     assert.equal(plain.status, 415);
     assert.equal(readComments(dir).comments.length, 1);
 
-    assert.equal((await http(port, "DELETE", `/__pintaste/api/comments/${id}`)).status, 200);
+    assert.equal((await http(port, "DELETE", `${base}/__pintaste/api/comments/${id}`)).status, 200);
     assert.equal(readComments(dir).comments.length, 0);
-    const noUndo = await http(port, "POST", "/__pintaste/api/undo", { headers: json, body: "{}" });
+    const noUndo = await http(port, "POST", `${base}/__pintaste/api/undo`, { headers: json, body: "{}" });
     assert.equal(noUndo.status, 400);
   } finally {
     await handle.close();

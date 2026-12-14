@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-14
+
+### Changed
+- **One board, not two:** every board now has a single page, the one with comments. A shared local board server (`src/taste/board-server.ts`) serves every board at `http://127.0.0.1:4317/<slug>-<id>/`. Syncs, `pintaste open` and agents start it on demand and reuse it, and it stops by itself about 30 minutes after the last board tab closes. Before, a sync opened the plain `index.html` and comments needed a separate `pintaste review` server, so people saw a board without comments.
+- **`pintaste open` is the comment board** and no longer blocks the terminal; `pintaste review` is now the same command. `--json` adds `url`, `canvasPath` and `opened`. `taste_open_review` opens the same page and returns its URL.
+- **A first sync opens the board while it is still reading the pins**: the page shows the steps (found pins, collecting, measuring, writing the first draft) and turns into the board when it is ready.
+- `canvasOpen` results add `url` when the board opened on the board server.
+
+### Added
+- **Live status line on the board (`assets/review/review.js`)**: says what is happening as it happens: Draft (with what to ask the agent), Updating from Pinterest, Updated from Pinterest with the number of new pins, Your agent is refining this board, Applying N comments, N comments waiting, and Refined · vN.
+- **Comments say who picks them up:** while comments wait, the board and the comments panel say the agent picks them up when asked, with a copy button for "Apply my pintaste board comments". Before, a comment sat at "Waiting for your agent" with no hint that nothing was coming until the agent was asked.
+- **`taste/<slug>/.activity.json` (`src/taste/activity.ts`)**: syncs, live refreshes, `pintaste refine` and `taste_get_moodboard` on a starter record what is happening; entries expire so a crash never leaves a stuck status. Gitignored and never served.
+- **`PINTASTE_BOARD_SERVER=off`**: never start the board server; boards open as plain files.
+
 ## [0.6.2] - 2026-12-14
 
 ### Added

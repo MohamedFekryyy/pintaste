@@ -1,10 +1,15 @@
-/* pintaste comment mode. Served by `pintaste review` next to a taste canvas: adds a comment button
-   to every piece and a comments panel. Comments are stored in taste/<slug>/comments.json and applied
-   by the person's agent to the board (index.html) and digest.json together. Plain script, no build. */
+/* pintaste board layer. Served by the local board server on top of a taste canvas: a status line that
+   says what is happening to the board as it happens (draft, updating, refining, applying comments), a
+   comment button on every piece and a comments panel. Comments are stored in taste/<slug>/comments.json
+   and applied by the person's agent to the board (index.html) and digest.json together. Plain script,
+   no build. */
 ;(() => {
   'use strict'
-  const API = '/__pintaste/api'
+  // Each board lives under /<slug>-<id>/ on the board server.
+  const BASE = '/' + (location.pathname.split('/')[1] || '')
+  const API = BASE + '/__pintaste/api'
   const POLL_MS = 1500
+  const EVENT_MS = 6000
   const KEY = 'pintaste-review:' + location.pathname
 
   // iconsax "Linear" glyphs, 24px grid.
@@ -16,6 +21,7 @@
     undo: ['M9.11 5.08c.87-.26 1.83-.43 2.89-.43 4.79 0 8.67 3.88 8.67 8.67s-3.88 8.67-8.67 8.67-8.67-3.88-8.67-8.67c0-1.78.54-3.44 1.46-4.82M7.87 5.32 10.76 2M7.87 5.32l3.37 2.46'],
     close: ['M7.76 16.24 16.24 7.76M16.24 16.24 7.76 7.76'],
     magic: ['m17.29 4.14-.07 3.79c-.01.52.32 1.21.74 1.52l2.48 1.88c1.59 1.2 1.33 2.67-.57 3.27l-3.23 1.01c-.54.17-1.11.76-1.25 1.31l-.77 2.94c-.61 2.32-2.13 2.55-3.39.51l-1.76-2.85c-.32-.52-1.08-.91-1.68-.88l-3.34.17c-2.39.12-3.07-1.26-1.51-3.08l1.98-2.3c.37-.43.54-1.23.37-1.77L4.28 6.43c-.59-1.9.47-2.95 2.36-2.33l2.95.97c.5.16 1.25.05 1.67-.26l3.08-2.22c1.66-1.2 2.99-.5 2.95 1.55ZM21.91 22l-3.03-3.03'],
+    copy: ['M16 12.9v4.2c0 3.5-1.4 4.9-4.9 4.9H6.9C3.4 22 2 20.6 2 17.1v-4.2C2 9.4 3.4 8 6.9 8h4.2c3.5 0 4.9 1.4 4.9 4.9Z', 'M22 6.9v4.2c0 3.5-1.4 4.9-4.9 4.9H16v-3.1C16 9.4 14.6 8 11.1 8H8V6.9C8 3.4 9.4 2 12.9 2h4.2C20.6 2 22 3.4 22 6.9Z'],
     trash: ['M21 5.98c-3.33-.33-6.68-.5-10.02-.5-1.98 0-3.96.1-5.94.3L3 5.98M8.5 4.97l.22-1.31C8.88 2.71 9 2 10.69 2h2.62c1.69 0 1.82.75 1.97 1.67l.22 1.3M18.85 9.14l-.65 10.07C18.09 20.78 18 22 15.21 22H8.79C6 22 5.91 20.78 5.8 19.21L5.15 9.14'],
   }
   const icon = (name, size = 18, width = 1.5) =>
@@ -40,6 +46,25 @@ button:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
 .toggle:hover{background:var(--surface)}
 .toggle .n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font:600 11px/18px ui-sans-serif,system-ui,sans-serif;text-align:center}
 .toggle[hidden]{display:none}
+.pill{position:fixed;top:12px;left:12px;z-index:30;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 180px);height:40px;padding:0 16px 0 14px;border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.25);font-weight:500;white-space:nowrap}
+.pill[hidden]{display:none}
+.pill .in{display:flex;align-items:center;gap:10px;min-width:0}
+.pill.enter .in{animation:pt-in .24s cubic-bezier(.22,1,.36,1)}
+@keyframes pt-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.pill .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--soft)}
+.pill.busy .dot{background:var(--ink);animation:pt-pulse 1.4s ease-in-out infinite}
+.pill.draft .dot{background:transparent;box-shadow:inset 0 0 0 1.5px var(--soft)}
+.pill.calm{color:var(--soft)}
+.pill.calm .dot{width:6px;height:6px;background:var(--muted)}
+.pill.wait .dot{background:var(--ink)}
+.pill.ok .dot{display:none}
+.pill.ok svg{flex:none;color:var(--ok)}
+.pill .t{overflow:hidden;text-overflow:ellipsis}
+.pill .note{color:var(--muted);font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.pill .note::before{content:"·";margin-right:8px;color:var(--muted)}
+@keyframes pt-pulse{50%{opacity:.35}}
+@media (max-width:640px){.pill .note{display:none}}
+@media (prefers-reduced-motion:reduce){.pill.enter .in,.pill.busy .dot{animation:none}}
 .panel{position:fixed;top:12px;right:12px;bottom:12px;width:392px;z-index:31;display:flex;flex-direction:column;border-radius:20px;background:var(--bg);box-shadow:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.4);overflow:hidden}
 .panel[hidden]{display:none}
 .head{display:flex;align-items:center;gap:10px;padding:16px 16px 14px 20px;border-bottom:1px solid var(--line)}
@@ -93,6 +118,14 @@ textarea::placeholder{color:var(--muted)}
 .target.whole{padding-right:10px}
 .send{margin-left:auto;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg)}
 .send:disabled,.send[aria-disabled=true]{background:var(--raised);color:var(--muted);cursor:default}
+.ask{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;background:var(--raised);box-shadow:0 0 0 1px var(--line)}
+.ask[hidden]{display:none}
+.ask p{margin:0;color:var(--soft);font-size:13px}
+.ask .say{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--bg);font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+.ask .say span{flex:1;min-width:0}
+.ask .say button{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;color:var(--soft);font:500 12px ui-sans-serif,system-ui,sans-serif;box-shadow:0 0 0 1px var(--line)}
+.ask .say button:hover{color:var(--ink);background:var(--surface)}
+.info[hidden]{display:none}
 .info{display:flex;gap:8px;align-items:flex-start;margin:10px 8px 0;color:var(--muted);font-size:12px;line-height:1.4}
 .info svg{flex:none;margin-top:1px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 12px 32px rgba(0,0,0,.35);font-size:13px}
@@ -103,7 +136,7 @@ textarea::placeholder{color:var(--muted)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`
 
   const STATUS = {
-    open: { icon: 'clock', text: 'Waiting for your agent' },
+    open: { icon: 'clock', text: 'Saved · waiting for your agent' },
     working: { icon: 'magic', text: 'Your agent is working on this' },
     applied: { icon: 'tick', text: 'Applied' },
     declined: { icon: 'message', text: 'Your agent replied' },
@@ -134,6 +167,13 @@ textarea::placeholder{color:var(--muted)}
     style.textContent = CSS
     const ui = el('div', 'ui', shadow)
 
+    const pill = el('div', 'pill', ui)
+    pill.setAttribute('role', 'status')
+    pill.setAttribute('aria-live', 'polite')
+    pill.hidden = true
+    const pillIn = el('div', 'in', pill)
+    let pillKey = ''
+
     const toggle = el('button', 'toggle', ui)
     toggle.type = 'button'
     toggle.innerHTML = icon('message', 18)
@@ -160,6 +200,26 @@ textarea::placeholder{color:var(--muted)}
     close.setAttribute('aria-label', 'Close comments')
     const list = el('div', 'list', panel)
     list.setAttribute('aria-live', 'polite')
+    // Comments only reach the agent when someone asks it: say so, with the words to use.
+    const PHRASE = 'Apply my pintaste board comments'
+    const ask = el('div', 'ask')
+    ask.hidden = true
+    el('p', '', ask, 'Saved. Your agent picks comments up when you ask it, in its chat:')
+    const say = el('div', 'say', ask)
+    el('span', '', say, PHRASE)
+    const copy = el('button', '', say)
+    copy.type = 'button'
+    copy.innerHTML = icon('copy', 14)
+    const copyLabel = el('span', '', copy, 'Copy')
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(PHRASE)
+        copyLabel.textContent = 'Copied'
+        setTimeout(() => (copyLabel.textContent = 'Copy'), 1600)
+      } catch {
+        copyLabel.textContent = 'Select and copy'
+      }
+    })
     const foot = el('div', 'foot', panel)
     const composer = el('form', 'composer', foot)
     const box = el('textarea', '', composer)
@@ -176,7 +236,7 @@ textarea::placeholder{color:var(--muted)}
     err.hidden = true
     const info = el('div', 'info', foot)
     info.innerHTML = icon('magic', 14)
-    el('span', '', info, 'Your agent applies each comment to the board and digest.json. Ask it to “apply my board comments”.')
+    el('span', '', info, 'Your agent applies comments to the board and digest.json when you ask it to “apply my pintaste board comments”.')
     const toast = el('div', 'toast', ui)
     toast.hidden = true
 
@@ -341,9 +401,62 @@ textarea::placeholder{color:var(--muted)}
       return t
     }
 
+    // What the board is doing, in one line. Working states shimmer; a finished update shows briefly.
+    let eventAt = sessionStorage.getItem(KEY + ':event') || ''
+    let eventUntil = 0
+    let eventPins = 0
+    function statusFor(s) {
+      const pins = s.pinCount ? `${s.pinCount} pin${s.pinCount === 1 ? '' : 's'}` : 'your pins'
+      const last = s.activity && s.activity.last
+      if (last && last.kind === 'updated' && last.newPins > 0 && last.at !== eventAt && Date.now() - Date.parse(last.at) < 2 * 60_000) {
+        eventAt = last.at
+        eventPins = last.newPins
+        eventUntil = Date.now() + EVENT_MS
+        sessionStorage.setItem(KEY + ':event', last.at)
+      }
+      if (Date.now() < eventUntil && s.phase !== 'updating') {
+        return { tone: 'ok', text: 'Updated from Pinterest', note: `${eventPins} new pin${eventPins === 1 ? '' : 's'}` }
+      }
+      const waiting = s.comments.filter((c) => c.status === 'open').length
+      if (waiting && (s.phase === 'draft' || s.phase === 'refined')) {
+        return { tone: 'wait', text: `${waiting} comment${waiting === 1 ? '' : 's'} waiting`, note: `tell your agent to apply ${waiting === 1 ? 'it' : 'them'}` }
+      }
+      switch (s.phase) {
+        case 'updating':
+          return { tone: 'busy', text: 'Updating from Pinterest' }
+        case 'applying':
+          return { tone: 'busy', text: s.applying > 1 ? `Applying ${s.applying} comments` : 'Applying your comment' }
+        case 'refining':
+          return { tone: 'busy', text: 'Your agent is refining this board' }
+        case 'draft':
+          return { tone: 'draft', text: 'Draft', note: `first read of ${pins} · ask your agent to refine it` }
+        case 'refined':
+          return { tone: 'calm', text: s.revision > 1 ? `Refined · v${s.revision}` : 'Refined' }
+        default:
+          return null
+      }
+    }
+    function renderStatus(s) {
+      const st = statusFor(s)
+      pill.hidden = !st
+      if (!st) return
+      const key = st.tone + '|' + st.text + '|' + (st.note || '')
+      if (key === pillKey) return
+      const first = pillKey === ''
+      pillKey = key
+      pill.className = 'pill ' + st.tone + (first ? '' : ' enter')
+      pillIn.textContent = ''
+      if (st.tone === 'ok') pillIn.innerHTML = icon('tick', 16)
+      el('i', 'dot', pillIn)
+      el('span', st.tone === 'busy' ? 't shimmer' : 't', pillIn, st.text)
+      if (st.note) el('span', 'note', pillIn, st.note)
+      if (!first) setTimeout(() => pill.classList.remove('enter'), 300)
+    }
+
     function apply(next) {
       const prev = state
       state = next
+      renderStatus(next)
       if (loadedCanvas == null) loadedCanvas = next.canvasVersion
       sub.textContent = `${next.name} · v${next.revision}`
       undo.hidden = !next.canUndo
@@ -352,9 +465,12 @@ textarea::placeholder{color:var(--muted)}
       const pending = next.comments.filter((c) => c.status === 'open' || c.status === 'working').length
       tCount.hidden = pending === 0
       tCount.textContent = String(pending)
-      tLabel.textContent = next.working ? 'Agent working' : 'Comments'
+      tLabel.textContent = 'Comments'
 
       list.textContent = ''
+      ask.hidden = !(next.comments.some((c) => c.status === 'open') && !next.working)
+      if (!ask.hidden) list.append(ask)
+      info.hidden = !ask.hidden
       if (!next.comments.length) {
         const empty = el('div', 'empty', list)
         el('div', 'ic', empty).innerHTML = icon('message', 20)
