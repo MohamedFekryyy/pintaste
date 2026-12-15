@@ -391,7 +391,7 @@ Full details in [docs/OAUTH_AND_HOSTING.md](docs/OAUTH_AND_HOSTING.md).
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local dev setup, verification command, PR conventions |
 | [SECURITY.md](SECURITY.md) | Private vulnerability reporting and trust boundaries |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community guidelines |
-| [CHANGELOG.md](CHANGELOG.md) | Release notes (`0.1.0` to `0.6.0`) |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes for every version |
 | [AGENTS.md](AGENTS.md) | Contributor and agent rules (`typecheck && build && test` gate, doc sync) |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Attributions for vendored and adapted MIT code |
 
