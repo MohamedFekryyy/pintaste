@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-15
+
 ### Changed
+- The README says Pintaste runs on your own machine and that boards, taste files and tokens stay local.
 - The README links the browser demo at [pintaste.design](https://pintaste.design) and the Glama listing, and says the project is not affiliated with Pinterest. The npm homepage now points to the site.
 - Releases also publish `server.json` to the official MCP Registry (`.github/workflows/mcp-registry.yml`), so its entry follows npm.
 

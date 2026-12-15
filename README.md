@@ -8,6 +8,8 @@ Point it at any public Pinterest profile, board or section. It reads the pins an
 
 **[Try it in your browser at pintaste.design](https://pintaste.design)**: paste a board link and see what it reads, with nothing to install.
 
+Pintaste runs on your own machine. Your boards, taste files and any tokens stay local; nothing is sent to the maker.
+
 [![CI](https://github.com/MohamedFekryyy/pintaste/actions/workflows/ci.yml/badge.svg)](https://github.com/MohamedFekryyy/pintaste/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](package.json)
