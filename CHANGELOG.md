@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The README links the browser demo at [pintaste.design](https://pintaste.design) and the Glama listing, and says the project is not affiliated with Pinterest. The npm homepage now points to the site.
+- Releases also publish `server.json` to the official MCP Registry (`.github/workflows/mcp-registry.yml`), so its entry follows npm.
+
 ## [0.7.1] - 2026-12-15
 
 ### Changed
