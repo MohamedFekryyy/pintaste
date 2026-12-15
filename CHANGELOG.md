@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.1] - 2026-12-15
 
 ### Changed
 - **README rewritten for people first:** a plain opening, the install up top with a prompt to paste into your agent beside the `npx` command, three figures (`assets/readme/`, light and dark), and the technical sections kept in full under collapsible "Under the hood" and "Reference" blocks.
