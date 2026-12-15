@@ -35,12 +35,17 @@ jobs:
       - run: npm test
       - run: npm pack
 
+      # A retry finds the release already there: it replaces the package file and
+      # leaves the notes alone, because generating them again adds a second copy.
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          generate_release_notes: true
-          files: pintaste-*.tgz
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" pintaste-*.tgz --clobber
+          else
+            gh release create "${RELEASE_TAG}" pintaste-*.tgz --verify-tag --title "${RELEASE_TAG}" --generate-notes
+          fi
 
       # Trusted publishing: npm exchanges this job's GitHub OIDC token for a
       # short-lived publish credential, so no NPM_TOKEN secret is stored. The
