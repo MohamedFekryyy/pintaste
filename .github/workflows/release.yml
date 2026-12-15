@@ -85,3 +85,13 @@ jobs:
             exit 0
           fi
           npm publish --access public
+
+  # A separate job, so a registry outage never blocks a release npm already has.
+  mcp-registry:
+    needs: release
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/mcp-registry.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}

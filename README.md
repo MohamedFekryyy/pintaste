@@ -6,10 +6,13 @@
 
 Point it at any public Pinterest profile, board or section. It reads the pins and writes down what it sees: the colors, the fonts, the corners, the mood. Your agent builds from that instead of the same templated UI every time. No API key, no Pinterest login.
 
+**[Try it in your browser at pintaste.design](https://pintaste.design)**: paste a board link and see what it reads, with nothing to install.
+
 [![CI](https://github.com/MohamedFekryyy/pintaste/actions/workflows/ci.yml/badge.svg)](https://github.com/MohamedFekryyy/pintaste/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](package.json)
 [![MCP Compatible](https://img.shields.io/badge/MCP-stdio%20%26%20HTTP-16d8dd.svg)](docs/MCP.md)
+[![Pintaste on Glama](https://glama.ai/mcp/servers/MohamedFekryyy/pintaste/badges/score.svg)](https://glama.ai/mcp/servers/MohamedFekryyy/pintaste)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/pins-dark.png">
@@ -404,3 +407,5 @@ Built on the shoulders of two solid MIT projects:
 - [`aymandakirgh/pinterest-mcp`](https://github.com/aymandakirgh/pinterest-mcp): stateless OAuth 2.1 proxy and Pinterest API v5 retry/error patterns.
 
 Made by [Fekry Aiad](https://github.com/MohamedFekryyy). Released under the [MIT License](LICENSE).
+
+Pintaste is an independent project. It is not affiliated with, endorsed by or sponsored by Pinterest.
