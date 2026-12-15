@@ -30,4 +30,6 @@ npm test
    ```
 3. `.github/workflows/release.yml` runs the checks, creates the GitHub Release with the packed tarball, and publishes to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers): no npm token is stored in the repository. It refuses a tag that does not match `package.json` and skips a version that is already on npm.
 
+If the publish step fails, the **Check trusted publishing** step prints how the run identified itself and npm's reason. After fixing it, retry without moving the tag: **Actions → Release → Run workflow**, with the tag (for example `v0.7.1`).
+
 Trusted publishing is configured on npmjs.com under the package's **Settings → Trusted Publisher**: GitHub Actions, repository `MohamedFekryyy/pintaste`, workflow `release.yml`.
