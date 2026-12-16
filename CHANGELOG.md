@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The MCP Registry step waits up to 20 minutes for npm to serve a new version, instead of 5. npm took about 9 minutes for 0.7.2, which made the step fail until it was re-run (`.github/workflows/mcp-registry.yml`).
+
 ## [0.7.2] - 2026-12-15
 
 ### Changed

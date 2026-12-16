@@ -38,7 +38,9 @@ jobs:
             echo "::error::Tag ${TAG} does not match server.json version ${VERSION}"
             exit 1
           fi
-          for _ in $(seq 1 20); do
+          # npm can take ten minutes or more to serve a new version after publish
+          # ("Your package is being processed"), so wait up to 20 minutes.
+          for _ in $(seq 1 80); do
             if npm view "pintaste@${VERSION}" version >/dev/null 2>&1; then exit 0; fi
             sleep 15
           done
