@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { createAuthRouter } from "../auth/router.js";
 import { TokenCipher, resolveAuthSecret } from "../auth/tokens.js";
-import { loadConfig, type PintasteConfig } from "../config.js";
+import { DEFAULT_HTTP_HOST, loadConfig, type PintasteConfig } from "../config.js";
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION, buildTasteMcpServer } from "./server.js";
 
 export interface HttpAppBundle {
@@ -45,7 +45,8 @@ export function createHttpApp(
 
   const app = express();
   app.set("trust proxy", true);
-  app.use(express.json({ limit: "12mb" }));
+  // Tool calls carry names, token values and short lines of text, never images.
+  app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: false }));
 
   app.get("/health", (_req: Request, res: Response) => {
@@ -150,9 +151,12 @@ export function startHttpServer(
   options: { projectDir?: string; quiet?: boolean } = {},
 ): Server {
   const { app, config } = createHttpApp(customConfig, options.projectDir);
-  return app.listen(config.port, () => {
+  return app.listen(config.port, config.host, () => {
     if (options.quiet) return;
-    console.log(`${MCP_SERVER_NAME} v${MCP_SERVER_VERSION} listening on :${config.port}`);
+    console.log(`${MCP_SERVER_NAME} v${MCP_SERVER_VERSION} listening on ${config.host}:${config.port}`);
+    if (config.host === DEFAULT_HTTP_HOST) {
+      console.log("  Only this machine can connect. To accept other machines, set PINTASTE_HOST=0.0.0.0 and REQUIRE_AUTH=1.");
+    }
     console.log(`  MCP endpoint: POST http://localhost:${config.port}/mcp`);
     console.log(`  Health check: GET  http://localhost:${config.port}/health`);
     if (config.appId && config.appSecret) {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { VisualDigest } from "../types.js";
 import { withFileLock, writeJsonAtomic } from "./store.js";
@@ -15,6 +15,8 @@ export const HISTORY_DIR = ".history";
 const MAX_COMMENT_CHARS = 2000;
 const MAX_REPLY_CHARS = 2000;
 const MAX_HISTORY = 20;
+/** The names snapshotFiles() makes. comments.json is committed, so a cloned repo can put anything there. */
+const SNAPSHOT_NAME_RE = /^r\d+-[a-z0-9]+$/;
 const TOKEN_NAME_RE = /^--taste-[a-z0-9-]{1,60}$/;
 const TOKEN_VALUE_RE = /^[^;{}<>\r\n]{1,200}$/;
 const PIECE_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
@@ -98,6 +100,23 @@ function commentsPath(tasteDir: string): string {
 
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
 
+function isSnapshotName(name: unknown): name is string {
+  return typeof name === "string" && SNAPSHOT_NAME_RE.test(name);
+}
+
+function isRealDir(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
+/** Undo and cleanup delete folders in here, so .history must be a folder of this board, not a link elsewhere. */
+function historyDir(tasteDir: string): string {
+  const dir = join(tasteDir, HISTORY_DIR);
+  if (lstatSync(dir, { throwIfNoEntry: false }) && !isRealDir(dir)) {
+    throw new Error(`${dir} is not a regular folder. Remove it, then try again.`);
+  }
+  return dir;
+}
+
 /** Reads comments.json, tolerating a missing or damaged file. */
 export function readComments(tasteDir: string): CommentsState {
   const path = commentsPath(tasteDir);
@@ -123,10 +142,10 @@ export function readComments(tasteDir: string): CommentsState {
       if (isStringArray(o.avoidAdded)) state.overrides.avoidAdded = o.avoidAdded;
       if (isStringArray(o.avoidRemoved)) state.overrides.avoidRemoved = o.avoidRemoved;
     }
-    if (raw.batch && typeof raw.batch.id === "string" && typeof raw.batch.snapshot === "string") {
+    if (raw.batch && typeof raw.batch.id === "string" && isSnapshotName(raw.batch.snapshot)) {
       state.batch = { ...raw.batch, changes: Array.isArray(raw.batch.changes) ? raw.batch.changes : [] };
     }
-    if (Array.isArray(raw.history)) state.history = raw.history.filter((h) => h && typeof h.snapshot === "string");
+    if (Array.isArray(raw.history)) state.history = raw.history.filter((h) => h && isSnapshotName(h.snapshot));
     return state;
   } catch {
     return emptyState();
@@ -211,7 +230,7 @@ function ensureHistoryIgnored(tasteDir: string): void {
 function snapshotFiles(tasteDir: string, state: CommentsState): string {
   ensureHistoryIgnored(tasteDir);
   const id = `r${state.revision}-${Date.now().toString(36)}`;
-  const dir = join(tasteDir, HISTORY_DIR, id);
+  const dir = join(historyDir(tasteDir), id);
   mkdirSync(dir, { recursive: true });
   for (const f of ["index.html", "digest.json"]) {
     const src = join(tasteDir, f);
@@ -433,12 +452,12 @@ export interface ResolveInput {
 }
 
 function pruneHistory(tasteDir: string, state: CommentsState): void {
+  const dir = historyDir(tasteDir);
   while (state.history.length > MAX_HISTORY) {
     const old = state.history.shift();
-    if (old) rmSync(join(tasteDir, HISTORY_DIR, old.snapshot), { recursive: true, force: true });
+    if (old && isSnapshotName(old.snapshot)) rmSync(join(dir, old.snapshot), { recursive: true, force: true });
   }
   const keep = new Set([...state.history.map((h) => h.snapshot), ...(state.batch ? [state.batch.snapshot] : [])]);
-  const dir = join(tasteDir, HISTORY_DIR);
   if (!existsSync(dir)) return;
   for (const name of readdirSync(dir)) if (!keep.has(name)) rmSync(join(dir, name), { recursive: true, force: true });
 }
@@ -510,8 +529,9 @@ export function undoLatest(tasteDir: string): { revision: number; reverted: stri
     if (state.batch) throw new Error("Your agent is still working on comments; undo when it is done.");
     const last = state.history.pop();
     if (!last) throw new Error("Nothing to undo.");
-    const dir = join(tasteDir, HISTORY_DIR, last.snapshot);
-    if (!existsSync(dir)) throw new Error("The snapshot for that change is missing.");
+    if (!isSnapshotName(last.snapshot)) throw new Error("The snapshot for that change is not valid.");
+    const dir = join(historyDir(tasteDir), last.snapshot);
+    if (!isRealDir(dir)) throw new Error("The snapshot for that change is missing.");
     for (const f of ["index.html", "digest.json"]) {
       const src = join(dir, f);
       if (existsSync(src)) copyFileSync(src, join(tasteDir, f));

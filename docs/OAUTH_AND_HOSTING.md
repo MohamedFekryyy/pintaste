@@ -43,8 +43,11 @@ PINTEREST_APP_SECRET=... \
 PUBLIC_BASE_URL=https://pintaste.example.com \
 MCP_AUTH_SECRET="$(openssl rand -hex 32)" \
 REQUIRE_AUTH=1 \
+PINTASTE_HOST=0.0.0.0 \
 npm run start:http
 ```
+- The server listens on `127.0.0.1` unless `PINTASTE_HOST` is set, so a container or a proxy on another machine needs `PINTASTE_HOST=0.0.0.0`. Leave it out when the proxy runs on the same machine.
+- Request bodies over 1 MB get `413`.
 - `GET /health` reports server status, `public_mode_enabled`, `oauth_enabled`, and whether `MCP_AUTH_SECRET` is ephemeral.
 - `GET /.well-known/oauth-protected-resource` (RFC 9728) and `GET /.well-known/oauth-authorization-server` (RFC 8414) advertise OAuth 2.1 discovery.
 - `POST /register` (RFC 7591), `GET /authorize` (PKCE `S256`), and `POST /token` seal each caller's Pinterest token inside an AES-256-GCM bearer token (`src/auth/tokens.ts`) with zero server-side storage.
@@ -72,6 +75,7 @@ Matches `src/config.ts` and `.env.example`:
 | `PINTEREST_API_BASE_URL` | `https://api.pinterest.com/v5` | Explicit API v5 root override |
 | `PINTEREST_MAX_RETRIES` | `3` | Retry attempts (`1–10`) for `429` / `5xx` responses |
 | `PORT` | `3000` | Port for `pintaste mcp --http` / `pintaste auth` |
+| `PINTASTE_HOST` | `127.0.0.1` | Address the HTTP server listens on. The default accepts this machine only; `0.0.0.0` accepts other machines, so set `REQUIRE_AUTH=1` with it |
 | `PUBLIC_BASE_URL` | Derived from request | Public HTTPS origin behind a reverse proxy for OAuth metadata |
 | `MCP_AUTH_SECRET` | Random per boot | Secret key for sealing OAuth 2.1 tokens across restarts |
 | `REQUIRE_AUTH` | `0` | Set `1` or `true` to require bearer auth on `POST /mcp` (disables anonymous public mode) |

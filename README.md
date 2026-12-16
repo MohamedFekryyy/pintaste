@@ -378,6 +378,7 @@ Full details in [docs/OAUTH_AND_HOSTING.md](docs/OAUTH_AND_HOSTING.md).
 | `PINTEREST_ACCESS_TOKEN` | unset | Optional Pinterest API v5 bearer token for private/secret boards |
 | `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET` | unset | Optional OAuth 2.1 app credentials for `/auth` and hosted Streamable HTTP |
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | unset | Optional Vision provider keys for `pintaste refine` |
+| `PINTASTE_HOST` | `127.0.0.1` | Address the HTTP server listens on: this machine only by default, `0.0.0.0` to accept other machines |
 | `PORT` / `REQUIRE_AUTH` / `MCP_AUTH_SECRET` | `3000` / `0` / random | HTTP server port, bearer enforcement, and AES-256-GCM sealing key |
 
 </details>

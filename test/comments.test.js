@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -274,5 +274,69 @@ test("The first snapshot adds .history/ to an older .gitignore, and an unreadabl
     assert.equal(readComments(dir).comments.length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// comments.json and the rest of taste/<slug>/ are committed, so a cloned repo can contain anything.
+function seedWithVictim(state) {
+  const root = mkdtempSync(join(tmpdir(), "pintaste-tampered-"));
+  const dir = join(root, "repo", "taste", "board");
+  const victim = join(root, "victim");
+  mkdirSync(join(dir, ".history"), { recursive: true });
+  mkdirSync(victim);
+  writeFileSync(join(victim, "keep.txt"), "keep");
+  writeFileSync(join(dir, "index.html"), CANVAS);
+  writeFileSync(join(dir, "digest.json"), "{}");
+  writeFileSync(join(dir, "comments.json"), JSON.stringify({ version: 1, revision: 2, comments: [], ...state }));
+  return { root, dir, victim };
+}
+
+const OUTSIDE = "../../../../victim";
+const entry = (snapshot) => ({ revision: 2, snapshot, ids: [], at: "2026-12-16T00:00:00.000Z" });
+
+test("Undo never follows a snapshot path out of .history", () => {
+  for (const snapshot of [OUTSIDE, ".", "..", "", "r1-abc/../../../../../victim"]) {
+    const { root, dir, victim } = seedWithVictim({ history: [entry(snapshot)] });
+    try {
+      assert.equal(readComments(dir).history.length, 0);
+      assert.throws(() => undoLatest(dir), /Nothing to undo/);
+      assert.ok(existsSync(join(victim, "keep.txt")));
+      assert.ok(existsSync(join(dir, "index.html")));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("Cleaning up old snapshots never deletes outside .history", () => {
+  const { root, dir, victim } = seedWithVictim({
+    history: Array.from({ length: 25 }, () => entry(OUTSIDE)),
+    batch: { id: "b_1", snapshot: OUTSIDE, startedAt: "2026-12-16T00:00:00.000Z", changes: [] },
+  });
+  try {
+    assert.equal(readComments(dir).batch, null);
+    addComment(dir, { text: "Warmer" });
+    claimComments(dir);
+    resolveComments(dir, { reply: "Warmed it." });
+    assert.ok(existsSync(join(victim, "keep.txt")));
+    undoLatest(dir);
+    assert.ok(existsSync(join(victim, "keep.txt")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("A .history that links to another folder is refused, and that folder is left alone", () => {
+  const { root, dir, victim } = seedWithVictim({ history: [entry("r1-abc")] });
+  try {
+    mkdirSync(join(victim, "r1-abc"));
+    rmSync(join(dir, ".history"), { recursive: true });
+    symlinkSync(victim, join(dir, ".history"), "junction");
+    assert.throws(() => undoLatest(dir), /not a regular folder/);
+    addComment(dir, { text: "Warmer" });
+    assert.throws(() => claimComments(dir), /not a regular folder/);
+    assert.deepEqual(readdirSync(victim).sort(), ["keep.txt", "r1-abc"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

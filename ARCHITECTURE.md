@@ -127,7 +127,7 @@ Every board has one page. A single detached process serves every board at `http:
 
 ## Stateless OAuth 2.1 Proxy (`src/auth/tokens.ts`, `src/auth/router.ts`)
 
-When running over Streamable HTTP (`src/mcp/http.ts`), `pintaste` allows zero-auth public Pinterest URLs by default (unless `REQUIRE_AUTH=1`) and optionally acts as a stateless OAuth 2.1 Authorization Server:
+When running over Streamable HTTP (`src/mcp/http.ts`), `pintaste` listens on `127.0.0.1` unless `PINTASTE_HOST` is set, allows zero-auth public Pinterest URLs by default (unless `REQUIRE_AUTH=1`) and optionally acts as a stateless OAuth 2.1 Authorization Server:
 
 ```mermaid
 sequenceDiagram
