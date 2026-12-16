@@ -93,6 +93,9 @@ async function runSafe(fn: () => Promise<ToolResponse>): Promise<ToolResponse> {
   }
 }
 
+/** Every list input needs a limit: zod only stops at the first problem in a list that has one, and otherwise records one per item. */
+const MAX_LIST_ITEMS = 500;
+
 const refreshSchema = z
   .enum(["auto", "force", "cache"])
   .optional()
@@ -661,11 +664,11 @@ export function buildTasteMcpServer(
           .optional()
           .describe('Token name → CSS value, e.g. {"--taste-accent": "#ec8a4e"}. Names must start with --taste-.'),
         rules: z
-          .object({ add: z.array(z.string()).optional(), remove: z.array(z.string()).optional() })
+          .object({ add: z.array(z.string()).max(MAX_LIST_ITEMS).optional(), remove: z.array(z.string()).max(MAX_LIST_ITEMS).optional() })
           .optional()
           .describe("Lines to add to or remove from designSystem.rules. Mirror them in the canvas header's Rules."),
         avoid: z
-          .object({ add: z.array(z.string()).optional(), remove: z.array(z.string()).optional() })
+          .object({ add: z.array(z.string()).max(MAX_LIST_ITEMS).optional(), remove: z.array(z.string()).max(MAX_LIST_ITEMS).optional() })
           .optional()
           .describe("Lines to add to or remove from designSystem.avoid. Mirror them in the canvas header's Avoid."),
       },
@@ -689,7 +692,7 @@ export function buildTasteMcpServer(
       inputSchema: {
         slug: z.string().optional().describe("Collection slug. Omit to resolve the active project or profile."),
         project_dir: z.string().optional(),
-        ids: z.array(z.string()).optional().describe("Comment ids. Omit to close every comment you are working on."),
+        ids: z.array(z.string()).max(MAX_LIST_ITEMS).optional().describe("Comment ids. Omit to close every comment you are working on."),
         reply: z.string().describe("One plain line, e.g. 'Warmed the accent to ripe mango in 4 pieces.'"),
         outcome: z.enum(["applied", "declined"]).optional().describe("Default 'applied'."),
         changes: z
@@ -702,6 +705,7 @@ export function buildTasteMcpServer(
               text: z.string().optional(),
             }),
           )
+          .max(MAX_LIST_ITEMS)
           .optional()
           .describe("Extra changes to list, such as piece edits you made directly in index.html."),
       },

@@ -5,6 +5,9 @@ import { parseOpenMode, type OpenMode } from "./taste/open.js";
 export const PRODUCTION_BASE_URL = "https://api.pinterest.com/v5";
 export const SANDBOX_BASE_URL = "https://api-sandbox.pinterest.com/v5";
 
+/** HTTP mode answers without a login by default, so only this machine can reach it unless PINTASTE_HOST says otherwise. */
+export const DEFAULT_HTTP_HOST = "127.0.0.1";
+
 export interface PintasteConfig {
   accessToken?: string;
   appId?: string;
@@ -16,6 +19,8 @@ export interface PintasteConfig {
   authSecret?: string;
   requireAuth: boolean;
   port: number;
+  /** Address the HTTP server listens on. Loopback unless the person opts in to network access. */
+  host: string;
   pintasteHome: string;
   ttlSeconds: number;
   pollSeconds: number;
@@ -65,6 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig
     authSecret: env.MCP_AUTH_SECRET?.trim() || undefined,
     requireAuth: env.REQUIRE_AUTH === "1" || env.REQUIRE_AUTH === "true",
     port: parsePort(env.PORT),
+    host: env.PINTASTE_HOST?.trim() || DEFAULT_HTTP_HOST,
     pintasteHome: homeDir,
     ttlSeconds: parseNonNegativeInt(env.PINTASTE_TTL_SECONDS, 60),
     pollSeconds: parseNonNegativeInt(env.PINTASTE_POLL_SECONDS, 0),
