@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
 ### Security
 - **Undo and snapshot cleanup stay inside `taste/<slug>/.history/`.** They used the snapshot name from `comments.json` as a path without checking it. That file is committed, so a cloned repo could make Undo delete a folder elsewhere on your machine. Names Pintaste did not generate are now ignored, and a `.history` that links elsewhere is refused.
 - **zod 4.6.7**, which fixes a memory exhaustion flaw ([GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)). One oversized request could tie up the HTTP server. The upgrade only helps lists with a maximum length, so every list a tool accepts is now capped at 500 items, and the HTTP server refuses request bodies over 1 MB (it was 12 MB). Pintaste now needs `@modelcontextprotocol/sdk` 1.23 or later, the first version that accepts zod 4.
