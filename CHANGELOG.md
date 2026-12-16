@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
+### Security
+- **Board server internal endpoints require a local bearer token (`src/taste/board-server.ts`, `src/taste/review.ts`).** The board server now writes a random 256-bit token into `board-server.json` (mode `0600`) and requires `Authorization: Bearer <token>` on `/__pintaste/api/events`, `/__pintaste/api/boards`, and `/__pintaste/api/shutdown`. Browser requests carrying `Origin` or `Sec-Fetch-Site` are refused on those endpoints, preventing webpages or scripts from hijacking comment push or registering arbitrary folders.
+- **Board pages are served with a strict Content-Security-Policy and trusted `canvas.js`.** Served `index.html` pages set `script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'`. Arbitrary `.js` / `.mjs` files in `taste/<slug>/` are no longer served, and `canvas.js` always comes from Pintaste's own bundled copy, so a cloned repo cannot run inline or tampered scripts on the board server origin. Cross-site `Sec-Fetch-Site` requests are refused on board API routes.
+
+### Added
+- **Direct board-to-agent comment push (`src/taste/channel-bridge.ts`, `src/taste/review.ts`, `src/mcp/server.ts`, `src/mcp/stdio.ts`, `src/cli.ts`):** the local board server exposes an authenticated SSE stream (`GET /__pintaste/api/events`, excluded from idle-timeout tracking) and `POST /<board>/__pintaste/api/nudge`. Running `stdio` MCP servers (`pintaste mcp` and `pintaste-mcp`) subscribe to it, declare `capabilities.experimental["claude/channel"]`, and push new board comments straight into connected Claude Code sessions via `notifications/claude/channel`, routing to the matching project session when multiple sessions are open.
+- **`taste://collection/{slug}/comments` MCP resource:** subscribable JSON resource for a board's `comments.json`. Subscribed clients receive `notifications/resources/updated` when a comment is posted.
+- **`PINTASTE_CHANNEL=auto|on|off` (`src/config.ts`):** controls direct channel push in `stdio` MCP mode (default `auto`: pushes to Claude Code or clients advertising `claude/channel`).
+
+### Changed
+- **Comments panel (`assets/review/review.js`):** removed the duplicate board-name subtitle and static footer blurb, and unified the `Comments` pill button and panel into one container that morphs open and closed (collapsing to a quick fade under `prefers-reduced-motion`). When a push-capable channel is connected, new comments show `"Sent to your agent"` with the copy-prompt box hidden; if still open after 10 seconds, the panel offers **Send to agent again**, the copyable phrase, and the Claude Code channel flag.
+- **Pending comments on taste reads (`src/mcp/server.ts`):** `taste_get_collection`, `taste_get_moodboard`, and `taste_get_profile` include `comments` counts and `pendingCommentsNote` when open comments are waiting.
+- **`pintaste mcp` parity (`src/cli.ts`):** `pintaste mcp` wires up the comment bridge, optional `PINTASTE_POLL_SECONDS` watcher, and `SIGINT`/`SIGTERM` shutdown just like `pintaste-mcp`.
+
 ## [0.8.0] - 2026-12-16
 
 ### Security

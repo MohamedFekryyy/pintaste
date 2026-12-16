@@ -30,11 +30,11 @@ function isWithinRoot(candidatePath: string, rootPath: string): boolean {
   return resolvedCandidate === resolvedRoot || resolvedCandidate.startsWith(resolvedRoot + sep);
 }
 
-export function writeJsonAtomic(filePath: string, data: unknown): void {
+export function writeJsonAtomic(filePath: string, data: unknown, mode?: number): void {
   const absPath = resolve(filePath);
   mkdirSync(dirname(absPath), { recursive: true });
   const tmpPath = `${absPath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
-  writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf8");
+  writeFileSync(tmpPath, JSON.stringify(data, null, 2), mode !== undefined ? { encoding: "utf8", mode } : "utf8");
   renameSync(tmpPath, absPath);
 }
 

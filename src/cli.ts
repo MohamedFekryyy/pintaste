@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { loadConfig } from "./config.js";
 import { readPackageVersion } from "./version.js";
 import { startHttpServer } from "./mcp/http.js";
-import { buildTasteMcpServer } from "./mcp/server.js";
+import { attachBoardCommentBridge, buildTasteMcpServer, getSubscribedResourceUris } from "./mcp/server.js";
 import { isPinterestInput, resolvePinterestInput } from "./pinterest/url.js";
 import { isProjectDirectory, runSetupWizard } from "./setup/wizard.js";
 import { installPintasteSkill } from "./skill/install.js";
@@ -646,8 +646,58 @@ To unlock secret/private boards:
         return;
       }
       const server = buildTasteMcpServer(config, { projectDir });
+      const commentBridge = attachBoardCommentBridge(server, config, { projectDir });
       const transport = new StdioServerTransport();
       await server.connect(transport);
+
+      let watcher: ReturnType<typeof startCollectionWatcher> | undefined;
+      if (config.pollSeconds > 0) {
+        const subscribedUris = getSubscribedResourceUris(server);
+        watcher = startCollectionWatcher({
+          config,
+          projectDir,
+          intervalSeconds: config.pollSeconds,
+          onUpdate: async ({ slug }) => {
+            try {
+              const digestUri = `taste://collection/${slug}/digest`;
+              const canvasUri = `taste://collection/${slug}/canvas`;
+              if (subscribedUris.has(digestUri)) {
+                await server.server.sendResourceUpdated({ uri: digestUri });
+              }
+              if (subscribedUris.has(canvasUri)) {
+                await server.server.sendResourceUpdated({ uri: canvasUri });
+              }
+              server.sendResourceListChanged();
+            } catch {
+              // ignore if client does not support resource subscriptions
+            }
+          },
+        });
+      }
+
+      let closing = false;
+      const stopBackground = () => {
+        watcher?.stop();
+        commentBridge.stop();
+      };
+      const prevOnClose = transport.onclose;
+      transport.onclose = () => {
+        stopBackground();
+        prevOnClose?.();
+      };
+      const shutdown = () => {
+        if (closing) return;
+        closing = true;
+        stopBackground();
+        void Promise.race([
+          server.close(),
+          new Promise((resolveTimeout) => setTimeout(resolveTimeout, 300)),
+        ]).finally(() => {
+          process.exit(0);
+        });
+      };
+      process.once("SIGINT", shutdown);
+      process.once("SIGTERM", shutdown);
       return;
     }
 

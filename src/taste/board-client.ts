@@ -16,11 +16,38 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SERVER_ENTRY = resolve(__dirname, "board-server.js");
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const readyListeners = new Set<(home: string, port: number) => void>();
 
-async function call(port: number, method: string, path: string, body?: unknown, timeoutMs = 1500): Promise<unknown> {
+/** Runs when ensureBoardServer() starts or finds a board server, so an MCP bridge can connect at once. */
+export function onBoardServerReady(fn: (home: string, port: number) => void): () => void {
+  readyListeners.add(fn);
+  return () => readyListeners.delete(fn);
+}
+
+function notifyBoardServerReady(home: string, port: number): void {
+  for (const fn of readyListeners) {
+    try {
+      fn(home, port);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+async function call(
+  port: number,
+  method: string,
+  path: string,
+  body?: unknown,
+  timeoutMs = 1500,
+  token?: string,
+): Promise<unknown> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`http://127.0.0.1:${port}${path}`, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -54,10 +81,13 @@ export async function ensureBoardServer(opts: EnsureBoardServerOptions): Promise
   const known = readBoardServerState(home);
   if (known) {
     const live = await hello(known.port);
-    if (live && live.version === version) return known.port;
+    if (live && live.version === version && known.token) {
+      notifyBoardServerReady(home, known.port);
+      return known.port;
+    }
     if (live) {
-      // An older (or newer) pintaste is serving: ask it to stop so this version's board takes over.
-      await call(known.port, "POST", "/__pintaste/api/shutdown", {}).catch(() => undefined);
+      // An older (or unauthenticated) server is running: ask it to stop so this version takes over.
+      await call(known.port, "POST", "/__pintaste/api/shutdown", {}, 1500, known.token).catch(() => undefined);
       for (let i = 0; i < 20 && (await hello(known.port)); i++) await sleep(100);
     }
   }
@@ -84,21 +114,25 @@ export async function ensureBoardServer(opts: EnsureBoardServerOptions): Promise
   while (Date.now() < deadline) {
     await sleep(80);
     const state = readBoardServerState(home);
-    if (state && state.pid === child.pid && (await hello(state.port))) return state.port;
+    if (state && state.pid === child.pid && (await hello(state.port))) {
+      notifyBoardServerReady(home, state.port);
+      return state.port;
+    }
   }
   throw new Error("the board server did not start");
 }
 
 /** Adds a board to the server and returns its address. */
-export async function registerBoard(port: number, slug: string, tasteDir: string): Promise<string> {
-  const out = (await call(port, "POST", "/__pintaste/api/boards", { slug, tasteDir: resolve(tasteDir) })) as { path: string };
+export async function registerBoard(port: number, slug: string, tasteDir: string, token?: string): Promise<string> {
+  const out = (await call(port, "POST", "/__pintaste/api/boards", { slug, tasteDir: resolve(tasteDir) }, 1500, token)) as { path: string };
   return `http://127.0.0.1:${port}${out.path}`;
 }
 
 /** The board's address on the shared server, starting the server if needed. */
 export async function boardUrl(opts: { home: string; slug: string; tasteDir: string; preferredPort?: number }): Promise<string> {
   const port = await ensureBoardServer({ home: opts.home, preferredPort: opts.preferredPort });
-  return registerBoard(port, opts.slug, opts.tasteDir);
+  const token = readBoardServerState(resolve(opts.home))?.token;
+  return registerBoard(port, opts.slug, opts.tasteDir, token);
 }
 
 export interface OpenBoardOptions {

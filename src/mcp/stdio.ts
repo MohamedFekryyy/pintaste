@@ -2,11 +2,12 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "../config.js";
 import { startCollectionWatcher } from "../taste/watcher.js";
-import { buildTasteMcpServer, getSubscribedResourceUris } from "./server.js";
+import { attachBoardCommentBridge, buildTasteMcpServer, getSubscribedResourceUris } from "./server.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const server = buildTasteMcpServer(config);
+  const commentBridge = attachBoardCommentBridge(server, config);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
@@ -35,18 +36,19 @@ async function main(): Promise<void> {
   }
 
   let closing = false;
-  const stopWatcher = () => {
+  const stopBackground = () => {
     watcher?.stop();
+    commentBridge.stop();
   };
   const prevOnClose = transport.onclose;
   transport.onclose = () => {
-    stopWatcher();
+    stopBackground();
     prevOnClose?.();
   };
   const shutdown = () => {
     if (closing) return;
     closing = true;
-    stopWatcher();
+    stopBackground();
     void Promise.race([
       server.close(),
       new Promise((resolveTimeout) => setTimeout(resolveTimeout, 300)),

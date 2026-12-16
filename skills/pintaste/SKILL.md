@@ -105,7 +105,7 @@ If your runtime includes an image-generation tool or subagent (e.g., `image-gene
 
 ## Part C — Applying Comments Left on the Board
 
-Designers can comment on pieces of their board on its page (`pintaste open`, a local page on `127.0.0.1`). Comments are stored in `taste/<slug>/comments.json`, and `taste_get_collection` reports how many are waiting under `comments`. The board tells the designer that comments wait until they ask you. When comments are waiting, or the user asks you to "apply my pintaste board comments" (or "apply my board comments"):
+Designers can comment on pieces of their board on its page (`pintaste open`, a local page on `127.0.0.1`). Comments are stored in `taste/<slug>/comments.json`, and `taste_get_collection`, `taste_get_moodboard`, and `taste_get_profile` report how many are waiting under `comments` (with `pendingCommentsNote` when `open > 0`). In channel-capable clients (such as Claude Code started with `--dangerously-load-development-channels server:pintaste`), new comments arrive automatically via `<channel source="pintaste">` notifications. Whenever comments arrive over a channel, whenever `comments.open > 0` on a read, or when the user asks you to "apply my pintaste board comments":
 
 1. **Claim them:** `taste_get_comments` marks the open comments as being worked on (the board shows it) and snapshots `index.html` + `digest.json` so the designer can undo your change. Without MCP, read `pintaste comments --json` and edit the files yourself.
 2. **Change the system, not one swatch:** each comment applies to the whole taste. Work out which `--taste-*` tokens, rules or avoid lines express it ("warmer, more like ripe mango" → the accent and accent-text tokens, plus a rule naming the new accent).

@@ -123,7 +123,7 @@ Something else not working? See [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Point at what feels off
 
-Explaining a design change in chat is slow. Open the board, click the thing that feels wrong and say so in your own words. Then tell your agent to "apply my pintaste board comments". It changes the board and the tokens together, replies under your comment, and saves a new version you can undo.
+Explaining a design change in chat is slow. Open the board, click the thing that feels wrong and say so in your own words. If you run Claude Code with channels enabled (`claude --dangerously-load-development-channels server:pintaste`), new comments go straight into your open session and apply automatically. In other agents, tell it to "apply my pintaste board comments" (or let it pick them up the next time it reads your board). Either way, it changes the board and the tokens together, replies under your comment, and saves a new version you can undo.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/comment-dark.png">

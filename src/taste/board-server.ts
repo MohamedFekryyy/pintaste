@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
@@ -7,6 +8,7 @@ import { writeJsonAtomic } from "./store.js";
 import {
   BOARD_SERVER_APP,
   type BoardEntry,
+  BoardEventHub,
   DEFAULT_REVIEW_PORT,
   boardId,
   createBoardHandler,
@@ -29,6 +31,7 @@ export interface BoardServerState {
   port: number;
   pid: number;
   version: string;
+  token?: string;
   startedAt: string;
 }
 
@@ -53,6 +56,7 @@ export interface BoardServerOptions {
 
 export interface RunningBoardServer {
   port: number;
+  token: string;
   close: () => Promise<void>;
   closed: Promise<void>;
 }
@@ -93,6 +97,8 @@ export async function runBoardServer(opts: BoardServerOptions): Promise<RunningB
   let closing: Promise<void> | null = null;
   let resolveClosed: () => void = () => undefined;
   const closed = new Promise<void>((r) => (resolveClosed = r));
+  const events = new BoardEventHub();
+  const token = randomBytes(32).toString("hex");
 
   const server = createServer(
     createBoardHandler({
@@ -101,6 +107,8 @@ export async function runBoardServer(opts: BoardServerOptions): Promise<RunningB
       register,
       onRequest: () => (lastSeen = Date.now()),
       onShutdown: () => void close(),
+      events,
+      serverToken: token,
     }),
   );
   bound = await listenPreferring(server, opts.port ?? DEFAULT_REVIEW_PORT);
@@ -110,9 +118,10 @@ export async function runBoardServer(opts: BoardServerOptions): Promise<RunningB
     port: bound,
     pid: process.pid,
     version: readPackageVersion(),
+    token,
     startedAt: new Date().toISOString(),
   };
-  writeJsonAtomic(boardServerStatePath(home), state);
+  writeJsonAtomic(boardServerStatePath(home), state, 0o600);
 
   const idleTimer = setInterval(() => {
     if (Date.now() - lastSeen > idleMs) void close();
@@ -121,6 +130,7 @@ export async function runBoardServer(opts: BoardServerOptions): Promise<RunningB
   function close(): Promise<void> {
     if (closing) return closing;
     clearInterval(idleTimer);
+    events.close();
     closing = new Promise<void>((r) => {
       server.close(() => r());
       server.closeAllConnections();
@@ -134,7 +144,7 @@ export async function runBoardServer(opts: BoardServerOptions): Promise<RunningB
     return closing;
   }
 
-  return { port: bound, close, closed };
+  return { port: bound, token, close, closed };
 }
 
 function argValue(args: string[], name: string): string | undefined {

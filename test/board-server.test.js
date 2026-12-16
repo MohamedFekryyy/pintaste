@@ -108,8 +108,9 @@ test("One server serves many boards, shows the reading page before a board exist
   const a = board(STARTER);
   const reading = mkdtempSync(join(tmpdir(), "pintaste-reading-"));
   const running = await runBoardServer({ home, port: 0, idleMs: 60_000 });
-  const { port } = running;
-  const json = { "Content-Type": "application/json" };
+  const { port, token } = running;
+  const auth = { Authorization: `Bearer ${token}` };
+  const json = { "Content-Type": "application/json", ...auth };
   try {
     assert.deepEqual(readBoardServerState(home).port, port);
     const hello = JSON.parse((await http(port, "GET", "/__pintaste/api/hello")).body);
@@ -139,8 +140,15 @@ test("One server serves many boards, shows the reading page before a board exist
 
     assert.equal((await reg("x", "relative/path")).status, 400);
     assert.equal((await reg("x", a, { Origin: "https://evil.example" })).status, 403);
+    assert.equal(
+      (await http(port, "POST", "/__pintaste/api/boards", {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: "x", tasteDir: a }),
+      })).status,
+      401,
+    );
     const plain = await http(port, "POST", "/__pintaste/api/boards", {
-      headers: { "Content-Type": "text/plain" },
+      headers: { "Content-Type": "text/plain", ...auth },
       body: JSON.stringify({ slug: "x", tasteDir: a }),
     });
     assert.equal(plain.status, 415);
@@ -196,9 +204,13 @@ test("ensureBoardServer starts one background server, reuses it, and boards open
     assert.deepEqual(calls[1].args, [join(dir, "index.html")]);
 
     // Stop the background server the test started.
+    const state = readBoardServerState(home);
     await fetch(`http://127.0.0.1:${port}/__pintaste/api/shutdown`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(state?.token ? { Authorization: `Bearer ${state.token}` } : {}),
+      },
       body: "{}",
     });
     for (let i = 0; i < 30 && readBoardServerState(home); i++) await new Promise((r) => setTimeout(r, 50));

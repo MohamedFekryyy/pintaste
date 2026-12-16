@@ -10,6 +10,7 @@
   const API = BASE + '/__pintaste/api'
   const POLL_MS = 1500
   const EVENT_MS = 6000
+  const PUSH_GRACE_MS = 10000
   const KEY = 'pintaste-review:' + location.pathname
 
   // iconsax "Linear" glyphs, 24px grid.
@@ -33,19 +34,38 @@
 .tc-bar .pt-pin:focus-visible{outline:2px solid var(--canvas-focus,#3b82f6);outline-offset:1px}
 .tc-bar .pt-pin[data-count]{opacity:1}
 .tc-bar .pt-pin svg{display:block}
-body.pt-open .tc-controls{right:416px}`
+body.pt-open .tc-controls{right:416px}
+.tc-controls{transition:right .22s cubic-bezier(.22,1,.36,1)}
+body.pt-open .tc-controls{transition:right .28s cubic-bezier(.22,1,.36,1)}
+@media (prefers-reduced-motion:reduce){.tc-controls,body.pt-open .tc-controls{transition:none}}`
 
   const CSS = `
 :host{all:initial}
 *{box-sizing:border-box}
-.ui{--bg:#101010;--surface:#171717;--raised:#1d1d1d;--line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.14);--ink:#ececec;--soft:#a3a3a3;--muted:#6e6e6e;--ok:#5bc489;
+.ui{--bg:#101010;--surface:#171717;--raised:#1d1d1d;--line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.14);--ink:#ececec;--soft:#a3a3a3;--muted:#6e6e6e;--ok:#5bc489;--ease:cubic-bezier(.22,1,.36,1);--panel-w:min(392px,calc(100vw - 24px));--panel-h:calc(100dvh - 24px);
   font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
 button{all:unset;box-sizing:border-box;cursor:pointer}
 button:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
-.toggle{position:fixed;top:12px;right:12px;z-index:30;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.25);font-weight:500}
-.toggle:hover{background:var(--surface)}
+.shell{position:fixed;top:12px;right:12px;z-index:31;width:var(--pill-w,124px);height:40px;border-radius:20px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.25);overflow:hidden;contain:layout style;transform-origin:top right;
+  transition:width .22s var(--ease),height .22s var(--ease),box-shadow .22s var(--ease),background-color .16s ease,transform .14s var(--ease)}
+.shell:not(.open):hover{background:var(--surface)}
+.shell:not(.open):active{transform:scale(.97)}
+.shell.open{width:var(--panel-w);height:var(--panel-h);background:var(--bg);box-shadow:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.4);transform:none;
+  transition:width .28s var(--ease),height .28s var(--ease),box-shadow .28s var(--ease),background-color .16s ease,transform .14s var(--ease)}
+.shell.no-anim,.shell.no-anim .toggle,.shell.no-anim .panel-body{transition:none!important}
+.toggle{position:absolute;top:0;right:0;z-index:2;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border-radius:20px;color:var(--ink);font-weight:500;white-space:nowrap;opacity:1;transform:scale(1);transform-origin:center;
+  transition:opacity .12s ease-out .1s,transform .12s var(--ease) .1s}
 .toggle .n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ink);color:var(--bg);font:600 11px/18px ui-sans-serif,system-ui,sans-serif;text-align:center}
-.toggle[hidden]{display:none}
+.toggle .n[hidden]{display:none}
+.shell.open .toggle{opacity:0;transform:scale(.96);pointer-events:none;transition:opacity .09s ease-out 0s,transform .09s var(--ease) 0s}
+.panel-body{position:absolute;top:0;right:0;width:var(--panel-w);height:var(--panel-h);display:flex;flex-direction:column;opacity:0;transform:translateY(-3px);pointer-events:none;
+  transition:opacity .1s ease-out 0s,transform .1s var(--ease) 0s}
+.shell.open .panel-body{opacity:1;transform:none;pointer-events:auto;transition:opacity .2s ease-out .06s,transform .2s var(--ease) .06s}
+@media (prefers-reduced-motion:reduce){
+  .shell,.shell.open{transition:background-color .12s ease}
+  .toggle,.shell.open .toggle,.panel-body,.shell.open .panel-body{transform:none;transition:opacity .12s ease 0s}
+  .shell:not(.open):active{transform:none}
+}
 .pill{position:fixed;top:12px;left:12px;z-index:30;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 180px);height:40px;padding:0 16px 0 14px;border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.25);font-weight:500;white-space:nowrap}
 .pill[hidden]{display:none}
 .pill .in{display:flex;align-items:center;gap:10px;min-width:0}
@@ -65,12 +85,9 @@ button:focus-visible{outline:2px solid #8ab4ff;outline-offset:2px}
 @keyframes pt-pulse{50%{opacity:.35}}
 @media (max-width:640px){.pill .note{display:none}}
 @media (prefers-reduced-motion:reduce){.pill.enter .in,.pill.busy .dot{animation:none}}
-.panel{position:fixed;top:12px;right:12px;bottom:12px;width:392px;z-index:31;display:flex;flex-direction:column;border-radius:20px;background:var(--bg);box-shadow:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.4);overflow:hidden}
-.panel[hidden]{display:none}
 .head{display:flex;align-items:center;gap:10px;padding:16px 16px 14px 20px;border-bottom:1px solid var(--line)}
 .head .t{flex:1;min-width:0}
 .head h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
-.head .sub{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .icon-btn{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:var(--soft)}
 .icon-btn:hover{background:var(--surface);color:var(--ink)}
 .chip-btn{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;color:var(--soft);font-size:12px;box-shadow:0 0 0 1px var(--line)}
@@ -121,13 +138,18 @@ textarea::placeholder{color:var(--muted)}
 .ask{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;background:var(--raised);box-shadow:0 0 0 1px var(--line)}
 .ask[hidden]{display:none}
 .ask p{margin:0;color:var(--soft);font-size:13px}
+.ask .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ask .actions[hidden]{display:none}
+.ask .nudge{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;background:var(--ink);color:var(--bg);font:500 12px ui-sans-serif,system-ui,sans-serif}
+.ask .nudge:hover{opacity:.9}
+.ask .nudge[hidden]{display:none}
+.ask .tip{color:var(--muted);font-size:11.5px;line-height:1.45}
+.ask .tip[hidden]{display:none}
+.ask .tip code{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--soft);background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all}
 .ask .say{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--bg);font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
 .ask .say span{flex:1;min-width:0}
 .ask .say button{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;color:var(--soft);font:500 12px ui-sans-serif,system-ui,sans-serif;box-shadow:0 0 0 1px var(--line)}
 .ask .say button:hover{color:var(--ink);background:var(--surface)}
-.info[hidden]{display:none}
-.info{display:flex;gap:8px;align-items:flex-start;margin:10px 8px 0;color:var(--muted);font-size:12px;line-height:1.4}
-.info svg{flex:none;margin-top:1px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 12px 32px rgba(0,0,0,.35);font-size:13px}
 .toast[hidden]{display:none}
 .toast svg{color:var(--ok)}
@@ -156,6 +178,7 @@ textarea::placeholder{color:var(--muted)}
   let target = null // { id, name } of the piece the next comment is on
   let loadedCanvas = null
   let busy = false
+  let lastPushAt = 0
 
   function boot() {
     const host = el('div', '', document.body)
@@ -174,20 +197,22 @@ textarea::placeholder{color:var(--muted)}
     const pillIn = el('div', 'in', pill)
     let pillKey = ''
 
-    const toggle = el('button', 'toggle', ui)
+    const shell = el('div', 'shell', ui)
+
+    const toggle = el('button', 'toggle', shell)
     toggle.type = 'button'
+    toggle.setAttribute('aria-expanded', 'false')
     toggle.innerHTML = icon('message', 18)
     const tLabel = el('span', '', toggle, 'Comments')
     const tCount = el('span', 'n', toggle)
     tCount.hidden = true
 
-    const panel = el('section', 'panel', ui)
+    const panel = el('section', 'panel-body', shell)
     panel.setAttribute('aria-label', 'Comments')
-    panel.hidden = true
+    panel.inert = true
     const head = el('div', 'head', panel)
     const titles = el('div', 't', head)
     el('h2', '', titles, 'Comments')
-    const sub = el('div', 'sub', titles)
     const reload = el('button', 'chip-btn', head, 'Board updated · Reload')
     reload.type = 'button'
     reload.hidden = true
@@ -200,17 +225,27 @@ textarea::placeholder{color:var(--muted)}
     close.setAttribute('aria-label', 'Close comments')
     const list = el('div', 'list', panel)
     list.setAttribute('aria-live', 'polite')
-    // Comments only reach the agent when someone asks it: say so, with the words to use.
+    // When a channel-capable agent is connected, comments are pushed straight into it; otherwise show what to ask.
     const PHRASE = 'Apply my pintaste board comments'
+    const CHANNEL_CMD = 'claude --dangerously-load-development-channels server:pintaste'
     const ask = el('div', 'ask')
     ask.hidden = true
-    el('p', '', ask, 'Saved. Your agent picks comments up when you ask it, in its chat:')
+    const askLead = el('p', '', ask, 'Saved. Your agent picks comments up when you ask it, in its chat:')
+    const askActions = el('div', 'actions', ask)
+    const nudge = el('button', 'nudge', askActions)
+    nudge.type = 'button'
+    nudge.hidden = true
+    nudge.innerHTML = icon('up', 14, 1.8)
+    el('span', '', nudge, 'Send to agent again')
     const say = el('div', 'say', ask)
     el('span', '', say, PHRASE)
     const copy = el('button', '', say)
     copy.type = 'button'
     copy.innerHTML = icon('copy', 14)
     const copyLabel = el('span', '', copy, 'Copy')
+    const askTip = el('div', 'tip', ask)
+    askTip.hidden = true
+    askTip.append('Auto-pickup in Claude Code needs ', el('code', '', null, CHANNEL_CMD))
     copy.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(PHRASE)
@@ -234,27 +269,48 @@ textarea::placeholder{color:var(--muted)}
     send.setAttribute('aria-label', 'Send comment')
     const err = el('div', 'err', foot)
     err.hidden = true
-    const info = el('div', 'info', foot)
-    info.innerHTML = icon('magic', 14)
-    el('span', '', info, 'Your agent applies comments to the board and digest.json when you ask it to “apply my pintaste board comments”.')
     const toast = el('div', 'toast', ui)
     toast.hidden = true
 
     const saved = JSON.parse(sessionStorage.getItem(KEY) || '{}')
     if (saved.target) target = saved.target
-    const persist = () => sessionStorage.setItem(KEY, JSON.stringify({ open: !panel.hidden, target, draft: box.value }))
+    let isOpen = false
+    const persist = () => sessionStorage.setItem(KEY, JSON.stringify({ open: isOpen, target, draft: box.value }))
     if (saved.draft) box.value = saved.draft
 
-    function setOpen(open) {
-      panel.hidden = !open
-      toggle.hidden = open
+    function syncPillWidth() {
+      const w = Math.ceil(toggle.offsetWidth)
+      if (w > 40) shell.style.setProperty('--pill-w', w + 'px')
+    }
+    requestAnimationFrame(syncPillWidth)
+
+    function setOpen(open, { instant = false } = {}) {
+      syncPillWidth()
+      if (instant) shell.classList.add('no-anim')
+      isOpen = open
+      shell.classList.toggle('open', open)
+      toggle.setAttribute('aria-expanded', String(open))
+      toggle.inert = open
+      panel.inert = !open
       document.body.classList.toggle('pt-open', open)
       persist()
+      if (instant) {
+        void shell.offsetWidth
+        shell.classList.remove('no-anim')
+      }
       if (open) requestAnimationFrame(() => box.focus())
     }
     toggle.addEventListener('click', () => setOpen(true))
-    close.addEventListener('click', () => setOpen(false))
-    panel.addEventListener('keydown', (e) => e.key === 'Escape' && setOpen(false))
+    close.addEventListener('click', () => {
+      setOpen(false)
+      requestAnimationFrame(() => toggle.focus())
+    })
+    panel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        requestAnimationFrame(() => toggle.focus())
+      }
+    })
     reload.addEventListener('click', () => location.reload())
 
     function renderTarget() {
@@ -315,6 +371,7 @@ textarea::placeholder{color:var(--muted)}
       fit()
       try {
         const out = await call('POST', '/comments', { text, piece: target?.id, pieceName: target?.name })
+        if (out.pushed) lastPushAt = Date.now()
         box.value = ''
         showError('')
         persist()
@@ -325,6 +382,21 @@ textarea::placeholder{color:var(--muted)}
       } finally {
         busy = false
         fit()
+      }
+    })
+
+    nudge.addEventListener('click', async () => {
+      try {
+        const out = await call('POST', '/nudge')
+        if (out.sent) {
+          lastPushAt = Date.now()
+          flash('Sent to your agent', 'magic')
+        } else {
+          flash('No connected agent channel yet', 'clock')
+        }
+        apply(out.state)
+      } catch (ex) {
+        showError(ex.message)
       }
     })
 
@@ -367,7 +439,14 @@ textarea::placeholder{color:var(--muted)}
       }
     }
 
-    function renderThread(c) {
+    function isRecentlyPushed(s) {
+      if (!s || !s.channel || !s.channel.connected) return false
+      const now = Date.now()
+      if (now - lastPushAt < PUSH_GRACE_MS) return true
+      return s.comments.some((c) => c.status === 'open' && now - Date.parse(c.createdAt) < PUSH_GRACE_MS)
+    }
+
+    function renderThread(c, s) {
       const t = el('article', 'thread')
       const meta = el('div', 'meta', t)
       const on = el('span', 'on', meta)
@@ -389,10 +468,17 @@ textarea::placeholder{color:var(--muted)}
         })
       }
       el('div', 'text', t, c.text)
-      const s = STATUS[c.status] || STATUS.open
+      const connected = Boolean(s && s.channel && s.channel.connected)
+      const freshPush = connected && c.status === 'open' && (Date.now() - Math.max(lastPushAt, Date.parse(c.createdAt) || 0) < PUSH_GRACE_MS)
+      const stInfo =
+        c.status === 'open' && freshPush
+          ? { icon: 'magic', text: 'Sent to your agent' }
+          : c.status === 'open' && connected
+            ? { icon: 'clock', text: 'Sent · waiting for your agent' }
+            : STATUS[c.status] || STATUS.open
       const st = el('div', 'status ' + c.status, t)
-      st.innerHTML = icon(s.icon, 15)
-      el('span', c.status === 'working' ? 'shimmer' : '', st, c.status === 'applied' && c.revision ? `Applied · v${c.revision}` : s.text)
+      st.innerHTML = icon(stInfo.icon, 15)
+      el('span', c.status === 'working' || freshPush ? 'shimmer' : '', st, c.status === 'applied' && c.revision ? `Applied · v${c.revision}` : stInfo.text)
       if (c.reply && c.status !== 'open' && c.status !== 'working') el('div', 'reply', t, c.reply)
       if (c.status === 'applied' && Array.isArray(c.changes) && c.changes.length) {
         const box = el('div', 'changes', t)
@@ -419,7 +505,18 @@ textarea::placeholder{color:var(--muted)}
       }
       const waiting = s.comments.filter((c) => c.status === 'open').length
       if (waiting && (s.phase === 'draft' || s.phase === 'refined')) {
-        return { tone: 'wait', text: `${waiting} comment${waiting === 1 ? '' : 's'} waiting`, note: `tell your agent to apply ${waiting === 1 ? 'it' : 'them'}` }
+        if (isRecentlyPushed(s)) {
+          return {
+            tone: 'busy',
+            text: `${waiting} comment${waiting === 1 ? '' : 's'} sent`,
+            note: 'waiting for your agent to pick it up',
+          }
+        }
+        return {
+          tone: 'wait',
+          text: `${waiting} comment${waiting === 1 ? '' : 's'} waiting`,
+          note: s.channel && s.channel.connected ? 'send again or ask your agent' : `tell your agent to apply ${waiting === 1 ? 'it' : 'them'}`,
+        }
       }
       switch (s.phase) {
         case 'updating':
@@ -458,7 +555,6 @@ textarea::placeholder{color:var(--muted)}
       state = next
       renderStatus(next)
       if (loadedCanvas == null) loadedCanvas = next.canvasVersion
-      sub.textContent = `${next.name} · v${next.revision}`
       undo.hidden = !next.canUndo
       undo.innerHTML = icon('undo', 14)
       el('span', '', undo, 'Undo')
@@ -466,17 +562,28 @@ textarea::placeholder{color:var(--muted)}
       tCount.hidden = pending === 0
       tCount.textContent = String(pending)
       tLabel.textContent = 'Comments'
+      syncPillWidth()
 
       list.textContent = ''
-      ask.hidden = !(next.comments.some((c) => c.status === 'open') && !next.working)
-      if (!ask.hidden) list.append(ask)
-      info.hidden = !ask.hidden
+      const hasOpen = next.comments.some((c) => c.status === 'open')
+      const channelConnected = Boolean(next.channel && next.channel.connected)
+      const freshPush = isRecentlyPushed(next)
+      ask.hidden = !(hasOpen && !next.working && !freshPush)
+      if (!ask.hidden) {
+        askLead.textContent = channelConnected
+          ? 'Sent to your agent, still waiting. Send again or ask it in chat:'
+          : 'Saved. Your agent picks comments up when you ask it, in its chat:'
+        askActions.hidden = !channelConnected
+        nudge.hidden = !channelConnected
+        askTip.hidden = !(channelConnected && /claude[-_\s]?code/i.test(next.channel.client || ''))
+        list.append(ask)
+      }
       if (!next.comments.length) {
         const empty = el('div', 'empty', list)
         el('div', 'ic', empty).innerHTML = icon('message', 20)
         el('div', '', empty, 'Click the comment icon on any piece, or write about the whole board below.')
       } else {
-        next.comments.forEach((c) => list.append(renderThread(c)))
+        next.comments.forEach((c) => list.append(renderThread(c, next)))
       }
       decorateBars()
 
@@ -531,7 +638,7 @@ textarea::placeholder{color:var(--muted)}
       }
       apply(next)
     }
-    if (saved.open) setOpen(true)
+    if (saved.open) setOpen(true, { instant: true })
     poll()
     setInterval(poll, POLL_MS)
     // canvas.js builds its pieces on DOMContentLoaded; give them buttons once they exist.

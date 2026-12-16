@@ -100,7 +100,7 @@ Installs `SKILL.md` + `extract-taste` runtime files into:
 If `PINTEREST_APP_ID` and `PINTEREST_APP_SECRET` are set, launches the local `/auth` browser OAuth helper; otherwise prints instructions for generating a Pinterest API v5 token.
 
 ### `pintaste mcp [--http] [--port 3000] [--dir <repo>]`
-Starts the Taste MCP server over `stdio` (default) or stateless Streamable HTTP (`--http`). The HTTP server accepts connections from this machine only; set `PINTASTE_HOST=0.0.0.0` (with `REQUIRE_AUTH=1`) to accept other machines.
+Starts the Taste MCP server over `stdio` (default) or stateless Streamable HTTP (`--http`). In `stdio` mode it also subscribes to the local board server's SSE stream to push new board comments directly into channel-capable clients (such as Claude Code with `--dangerously-load-development-channels server:pintaste`; controlled by `PINTASTE_CHANNEL=auto|on|off`). The HTTP server accepts connections from this machine only; set `PINTASTE_HOST=0.0.0.0` (with `REQUIRE_AUTH=1`) to accept other machines.
 
 ### `pintaste --version` / `pintaste -v`
 Prints the installed version, read from the package's `package.json`.

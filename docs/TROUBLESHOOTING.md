@@ -63,8 +63,13 @@ That is the board server: one process on `127.0.0.1:4317` (or a free port) that 
 
 ---
 
-### Comments stay "Saved · waiting for your agent"
-- Nothing hands comments to your agent on its own: it picks them up when you ask it, in its chat, to "apply my pintaste board comments" (MCP prompt `apply-board-comments`). The board's status line and the comments panel say so while comments wait, with a button to copy that phrase.
+### Comments stay "Saved · waiting for your agent" (or "Sent · waiting for your agent")
+- **Automatic push (Claude Code Channels):** Pintaste pushes new comments straight into Claude Code over `notifications/claude/channel`, but Claude Code only wakes on custom development channels when started with:
+  ```bash
+  claude --dangerously-load-development-channels server:pintaste
+  ```
+  If you started Claude Code without that flag, notifications are dropped silently and the board falls back to showing a **Send to agent again** button and the copyable prompt after ~10 seconds.
+- **Other MCP clients (Cursor, Antigravity, Windsurf, Claude Desktop):** Standard MCP does not let a server wake an idle chat on its own. Ask your agent to `"apply my pintaste board comments"` (MCP prompt `apply-board-comments`), or let it pick them up automatically on its next taste read (`taste_get_collection`, `taste_get_moodboard`, `taste_get_profile` all report waiting comments).
 - Your agent needs pintaste's MCP tools to claim and resolve comments. Check that pintaste is in its MCP config (for Antigravity, `~/.gemini/antigravity/mcp_config.json`); `npx pintaste@latest setup --configure-mcp --yes` adds it to every client it finds. An agent that only runs the `pintaste` CLI can read comments with `pintaste comments` but cannot mark them applied.
 - The agent must use the same collection: `pintaste comments` prints the slug and the path of `comments.json`.
 - Comments need the board page (`pintaste open`, or the MCP tool `taste_open_review`). With `PINTASTE_BOARD_SERVER=off` the board opens as a plain file without the comment layer.

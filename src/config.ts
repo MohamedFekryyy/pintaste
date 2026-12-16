@@ -8,6 +8,15 @@ export const SANDBOX_BASE_URL = "https://api-sandbox.pinterest.com/v5";
 /** HTTP mode answers without a login by default, so only this machine can reach it unless PINTASTE_HOST says otherwise. */
 export const DEFAULT_HTTP_HOST = "127.0.0.1";
 
+export type ChannelMode = "auto" | "on" | "off";
+
+export function parseChannelMode(raw: string | undefined): ChannelMode {
+  const v = raw?.trim().toLowerCase();
+  if (v === "on" || v === "1" || v === "true" || v === "force") return "on";
+  if (v === "off" || v === "0" || v === "false" || v === "no") return "off";
+  return "auto";
+}
+
 export interface PintasteConfig {
   accessToken?: string;
   appId?: string;
@@ -27,6 +36,8 @@ export interface PintasteConfig {
   openMode: OpenMode;
   /** Serve boards on the local board server (comments, live status). Off: open the board file directly. */
   boardServer: boolean;
+  /** Push new board comments directly into channel-capable MCP clients (e.g. Claude Code). */
+  channel: ChannelMode;
   geminiApiKey?: string;
   anthropicApiKey?: string;
   openaiApiKey?: string;
@@ -76,6 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PintasteConfig
     pollSeconds: parseNonNegativeInt(env.PINTASTE_POLL_SECONDS, 0),
     openMode: parseOpenMode(env.PINTASTE_OPEN),
     boardServer: !/^(0|off|false|no)$/i.test(env.PINTASTE_BOARD_SERVER?.trim() ?? ""),
+    channel: parseChannelMode(env.PINTASTE_CHANNEL),
     geminiApiKey: env.GEMINI_API_KEY?.trim() || undefined,
     anthropicApiKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
     openaiApiKey: env.OPENAI_API_KEY?.trim() || undefined,
