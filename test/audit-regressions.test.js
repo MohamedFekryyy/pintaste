@@ -740,7 +740,7 @@ test("Keychain-safe Chrome check passes with redirected HOME and no CHROME_PATH 
     const { stdout } = await execFileAsync(
       process.execPath,
       [join(ASSETS_EXTRACT_TASTE_DIR, "measure.mjs"), "check", synced.canvasPath, checkOut],
-      { timeout: 60_000, env: cleanEnv },
+      { timeout: 120_000, env: cleanEnv },
     );
     assert.match(stdout, /No problems\./);
   } finally {

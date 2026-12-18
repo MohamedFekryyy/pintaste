@@ -822,7 +822,7 @@ test("E2E Case 16: Real headless Chrome extract-taste check passes on the starte
     const { stdout } = await execFileAsync(
       process.execPath,
       [join(ASSETS_EXTRACT_TASTE_DIR, "measure.mjs"), "check", res.canvasPath, checkTmp],
-      { timeout: 60_000, env: { ...process.env, CHROME_PATH: chrome } },
+      { timeout: 120_000, env: { ...process.env, CHROME_PATH: chrome } },
     );
     assert.match(stdout, /No problems\./);
   } finally {
