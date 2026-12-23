@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **UI and typography boards are no longer read as illustration (`src/taste/materials.ts`).** Each pin was shrunk to 192px before looking for text, which erased interface labels, so screens and posters scored as flat drawings. Text rows are now measured at 800px, and the medium comes from weights fitted on hand-labelled pins instead of hand-set scores. `PinMaterialMetrics.textScore` is replaced by `textGlyphs`, `textSpread` and `shortRowShare`, and `mediumScores` are now probabilities that add up to 1.
+
 ## [0.9.0] - 2026-12-16
 
 ### Security
