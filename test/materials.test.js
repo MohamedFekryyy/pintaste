@@ -251,3 +251,98 @@ test("aggregateMaterials votes board-level classes and handles empty input", asy
   assert.ok(f.lineArt > g.lineArt);
   assert.notEqual(f.finishClass, "glossy");
 });
+
+// 5x7 bitmap letters, so text measurements do not depend on the fonts installed on the machine
+const LETTERS = {
+  A: "01110100011000111111100011000110001",
+  E: "11111100001000011110100001000011111",
+  H: "10001100011000111111100011000110001",
+  L: "10000100001000010000100001000011111",
+  N: "10001110011010110011100011000110001",
+  O: "01110100011000110001100011000101110",
+  R: "11110100011000111110101001001010001",
+  S: "01111100001000001110000010000111110",
+  T: "11111001000010000100001000010000100",
+};
+
+function write(text, x, y, px, fill) {
+  let d = "";
+  [...text].forEach((letter, i) => {
+    const bits = LETTERS[letter];
+    if (!bits) return;
+    for (let k = 0; k < 35; k++) {
+      if (bits[k] === "1") d += `M${x + (i * 6 + (k % 5)) * px} ${y + Math.floor(k / 5) * px}h${px}v${px}h${-px}z`;
+    }
+  });
+  return `<path d="${d}" fill="${fill}"/>`;
+}
+
+function page(width, height, body) {
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`))
+    .png()
+    .toBuffer();
+}
+
+function dashboard({ ground, panel, line, ink, soft, accent }) {
+  const labels = ["HOTELS", "ORSON", "TOTAL", "SALES", "NOTES", "STORE", "ALERTS", "SHARE"];
+  let body = `<rect width="736" height="552" fill="${ground}"/><rect width="150" height="552" fill="${panel}"/>`;
+  labels.forEach((t, i) => (body += write(t, 24, 40 + i * 58, 1.3, i === 1 ? accent : soft)));
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const x = 170 + c * 138;
+      const y = 22 + r * 130;
+      body += `<rect x="${x}" y="${y}" width="124" height="114" rx="12" fill="${panel}" stroke="${line}"/>`;
+      body += write(labels[(r + c) % 8], x + 14, y + 16, 1.2, soft);
+      body += write(labels[(r * 3 + c) % 8], x + 14, y + 44, 1.8, ink);
+      body += write(labels[(r + c * 3) % 8], x + 14, y + 84, 1.2, accent);
+    }
+  }
+  return page(736, 552, body);
+}
+
+const lightDashboard = () =>
+  dashboard({ ground: "#eef0f6", panel: "#ffffff", line: "#dfe3ec", ink: "#1c2333", soft: "#6b7385", accent: "#3057e1" });
+const darkDashboard = () =>
+  dashboard({ ground: "#10131c", panel: "#1b2030", line: "#2c3348", ink: "#f2f4fa", soft: "#9aa3b8", accent: "#5fd3a5" });
+
+function poster() {
+  let body = `<rect width="564" height="800" fill="#e63322"/>`;
+  body += write("NEAR", 30, 40, 20, "#ffffff") + write("LOST", 30, 210, 20, "#ffffff");
+  for (let i = 0; i < 6; i++) body += write("THE SHORT NOTES ON LETTERS AT REST", 30, 620 + i * 20, 1.4, "#ffffff");
+  return page(564, 800, body);
+}
+
+function flatScene() {
+  return page(
+    736,
+    552,
+    `<rect width="736" height="552" fill="#ffd9a0"/><circle cx="560" cy="130" r="60" fill="#ff7a59"/>
+     <path d="M0 420Q200 300 400 420T736 400V552H0Z" fill="#2a9d8f"/><path d="M0 480Q250 380 500 480T736 470V552H0Z" fill="#264653"/>
+     <circle cx="300" cy="230" r="40" fill="#8d5b4c"/><path d="M250 280Q300 250 350 280L370 420H230Z" fill="#e76f51"/>`,
+  );
+}
+
+test("small interface labels are counted as text rows, and a drawing has none", async () => {
+  const ui = await measurePinMaterials(await lightDashboard());
+  const scene = await measurePinMaterials(await flatScene());
+  assert.ok(ui && scene);
+  assert.ok(ui.textGlyphs >= 200, `glyphs ${ui.textGlyphs}`);
+  assert.ok(ui.textSpread >= 0.3, `spread ${ui.textSpread}`);
+  assert.ok(ui.shortRowShare >= 0.8, `short rows ${ui.shortRowShare}`);
+  assert.ok(scene.textGlyphs <= 6, `glyphs ${scene.textGlyphs}`);
+});
+
+test("light and dark interfaces, posters and flat drawings get different media", async () => {
+  const cases = [
+    [lightDashboard, "ui"],
+    [darkDashboard, "ui"],
+    [poster, "typography"],
+    [flatScene, "illustration"],
+  ];
+  for (const [make, expected] of cases) {
+    const m = await measurePinMaterials(await make());
+    assert.equal(m?.mediumClass, expected, JSON.stringify(m?.mediumScores));
+    const total = Object.values(m.mediumScores).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(total - 1) < 0.01, `scores add up to ${total}`);
+  }
+});

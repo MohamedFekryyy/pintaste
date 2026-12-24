@@ -247,6 +247,7 @@ First sync samples up to 25 pins concurrently (with HTTPS host verification on `
 From those pixels, the taste engine in `src/taste/` measures:
 - **Palette:** neutrals by area, accents ranked by how many pins they recur in (so a small colour that shows up on half the board beats one big swatch), observed gradients, harmony and temperature.
 - **Materials per pin:** gloss and specular highlights, glass, glow, depth, grain, corner radius ratio and shape class (squircle, pill, sharp, rounded, organic).
+- **Text per pin:** rows of small text, how far they spread over the frame and how short they are, which separates interfaces from posters and drawings.
 - **Structure:** 64x64 Sobel edge density, orthogonal axis ratio, negative space, luminance spread and surface grain.
 
 These become one **form profile**: the medium (`render`, `photo`, `illustration`, `ui`, `print`, `mixed`), corner model, finish, depth and motion personality, each with the evidence that decided it. Boards with both dark and light pins are kept bimodal instead of averaged into grey.

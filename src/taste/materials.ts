@@ -6,7 +6,7 @@
  * card. This module adds classical, dependency-free computer-vision measures
  * computed on raw pixel buffers (via `sharp`) that describe *material*
  * (gloss, gradients, iridescence, glass, grain, depth) and *form* (dominant
- * shape, corner radius, composition, symmetry), plus heuristic votes for the
+ * shape, corner radius, composition, symmetry), plus votes for the
  * medium (photo / 3D render / illustration / UI / typography) and the finish.
  *
  * Every number is derived from a measurement on the image; thresholds were
@@ -97,12 +97,17 @@ export interface PinMaterialMetrics {
   colorRichness: number;
   /** Share of strong edges within 15° of horizontal/vertical. */
   axisAlignment: number;
-  /** Row-aligned small high-contrast components (glyph-like), normalised. */
-  textScore: number;
+  /** Glyph-like components that sit in text rows, counted at 800px. */
+  textGlyphs: number;
+  /** Share of an 8x8 grid holding the center of a text row: interfaces scatter labels, posters group them. */
+  textSpread: number;
+  /** Share of text rows shorter than 9 times their height: labels and values rather than running text. */
+  shortRowShare: number;
   /** Subject centered in frame with margins. */
   centeredSubject: number;
   /** Best mirror symmetry (vertical or horizontal axis). */
   symmetry: number;
+  /** Probability of each medium; the five add up to 1. */
   mediumScores: Record<ConcreteMedium, number>;
   mediumClass: ConcreteMedium;
   finishClass: FinishClass;
@@ -149,6 +154,8 @@ export interface MaterialSignals {
 
 const SIZE = 192;
 const GRAIN_SIZE = 384;
+/** Interface labels are only a few pixels tall on a pin, so text rows need a much larger raster than SIZE. */
+const TEXT_SIZE = 800;
 
 // ---------------------------------------------------------------------------
 // small numeric helpers
@@ -817,7 +824,7 @@ function measureGrain(gray: Buffer, w: number, h: number): number {
 export async function measurePinMaterials(buffer: Buffer): Promise<PinMaterialMetrics | null> {
   try {
     const base = sharp(buffer, { failOn: "none" }).rotate().flatten({ background: "#ffffff" }).toColorspace("srgb");
-    const [{ data, info }, grain] = await Promise.all([
+    const [{ data, info }, grain, text] = await Promise.all([
       base
         .clone()
         .resize(SIZE, SIZE, { fit: "inside" })
@@ -830,19 +837,26 @@ export async function measurePinMaterials(buffer: Buffer): Promise<PinMaterialMe
         .resize(GRAIN_SIZE, GRAIN_SIZE, { fit: "inside", withoutEnlargement: true })
         .raw()
         .toBuffer({ resolveWithObject: true }),
+      base
+        .clone()
+        .greyscale()
+        .resize(TEXT_SIZE, TEXT_SIZE, { fit: "inside", withoutEnlargement: true })
+        .raw()
+        .toBuffer({ resolveWithObject: true }),
     ]);
     const w = info.width;
     const h = info.height;
     if (w < 16 || h < 16) return null;
     const p = buildPlanes(data, w, h, info.channels);
     const grainSigma = measureGrain(grain.data, grain.info.width, grain.info.height);
-    return computeMetrics(p, grainSigma);
+    const textRows = measureTextRows(text.data, text.info.width, text.info.height, text.info.channels);
+    return computeMetrics(p, grainSigma, textRows);
   } catch {
     return null;
   }
 }
 
-function computeMetrics(p: Planes, grainSigma: number): PinMaterialMetrics {
+function computeMetrics(p: Planes, grainSigma: number, text: TextRowMetrics): PinMaterialMetrics {
   const { w, h, n } = p;
   const minDim = Math.min(w, h);
 
@@ -1308,9 +1322,6 @@ function computeMetrics(p: Planes, grainSigma: number): PinMaterialMetrics {
   const prevalentColorCoverage = counts.slice(0, 8).reduce((s, v) => s + v, 0) / n;
   const colorRichness = clamp01(Math.log2(Math.max(1, counts.length)) / 11);
 
-  // ---- text-like glyph rows (local-contrast components aligned in rows)
-  const textScore = measureText(p.L, localMean, w, h);
-
   // ---- composition
   let centeredSubject: number;
   if (isolatedSubject) {
@@ -1352,41 +1363,18 @@ function computeMetrics(p: Planes, grainSigma: number): PinMaterialMetrics {
   const symmetry = measureSymmetry(Ls, content, isolatedSubject, w, h);
 
   // ---- medium & finish votes
-  const iso = isolatedSubject ? 1 : 0;
-  const mediumScores: Record<ConcreteMedium, number> = {
-    photo:
-      0.3 * clamp01(textureShare / 0.35) +
-      0.25 * (1 - prevalentColorCoverage) +
-      0.25 * (1 - bg.uniformity) +
-      0.2 * colorRichness -
-      0.25 * iso,
-    // rendered objects: an isolated subject carrying shading, gloss, halo and rim light
-    "3d-render":
-      (0.35 + 0.65 * iso) *
-        (0.3 * clamp01(gradientShare / 0.25) + 0.25 * glossiness + 0.25 * depth + 0.2 * clamp01(rimLight / 0.3)) +
-      0.15 * iso -
-      0.3 * grainNoise,
-    illustration:
-      0.35 * clamp01(flatShare / 0.6) +
-      0.25 * prevalentColorCoverage +
-      0.2 * edgeSharpness +
-      0.2 * clamp01(vividShare / 0.3) -
-      0.3 * clamp01(gradientShare / 0.25) -
-      0.3 * textScore,
-    ui:
-      0.35 * textScore +
-      0.3 * clamp01((axisAlignment - 0.4) / 0.4) +
-      0.2 * clamp01(flatShare / 0.5) +
-      0.15 * edgeSharpness -
-      0.2 * iso * (1 - textScore),
-    // gated on glyph evidence: neutral, few-color images without text are not typography
-    typography:
-      textScore * (0.6 + 0.2 * clamp01(neutralShare / 0.8) + 0.2 * prevalentColorCoverage) -
-      0.3 * clamp01(gradientShare / 0.25),
-  };
+  const mediumScores = scoreMedium({
+    edgeSharpness,
+    textGlyphs: Math.log1p(text.glyphs),
+    lineArt,
+    rimLight,
+    grainNoise,
+    depth,
+    shortRowShare: text.shortRowShare,
+    textSpread: text.spread,
+  });
   let mediumClass: ConcreteMedium = "photo";
   for (const k of Object.keys(mediumScores) as ConcreteMedium[]) {
-    mediumScores[k] = round3(mediumScores[k]);
     if (mediumScores[k] > mediumScores[mediumClass]) mediumClass = k;
   }
 
@@ -1433,7 +1421,9 @@ function computeMetrics(p: Planes, grainSigma: number): PinMaterialMetrics {
     prevalentColorCoverage: round3(prevalentColorCoverage),
     colorRichness: round3(colorRichness),
     axisAlignment: round3(axisAlignment),
-    textScore: round3(textScore),
+    textGlyphs: text.glyphs,
+    textSpread: round3(text.spread),
+    shortRowShare: round3(text.shortRowShare),
     centeredSubject: round3(centeredSubject),
     symmetry: round3(symmetry),
     mediumScores,
@@ -1467,58 +1457,112 @@ function classifyFinish(
   return "matte";
 }
 
-function measureText(L: Float32Array, localMean: Float32Array, w: number, h: number): number {
-  const n = w * h;
-  const minArea = 3;
-  const maxH = Math.max(4, Math.round(h * 0.09));
-  let aligned = 0;
-  for (const polarity of [1, -1]) {
-    const ink = new Uint8Array(n);
-    for (let i = 0; i < n; i++) if (polarity * (L[i] - localMean[i]) > 0.12) ink[i] = 1;
-    const { comps } = labelComponents(ink, w, h);
-    const glyphs = comps.filter((c) => {
-      const ch = c.y1 - c.y0 + 1;
-      const cw = c.x1 - c.x0 + 1;
-      return (
-        c.area >= minArea &&
-        ch >= 3 &&
-        ch <= maxH &&
-        cw <= ch * 2.5 &&
-        c.area <= ch * cw * 0.9 && // glyphs are not solid rectangles
-        !c.touchesBorder
-      );
-    });
-    // bucket by vertical center for neighbour search
-    glyphs.sort((a, b) => a.y0 + a.y1 - (b.y0 + b.y1));
-    for (let i = 0; i < glyphs.length; i++) {
-      const a = glyphs[i];
-      const ah = a.y1 - a.y0 + 1;
-      const acy = (a.y0 + a.y1) / 2;
-      let neighbours = 0;
-      for (let j = i - 1; j >= 0; j--) {
-        const b = glyphs[j];
-        if (acy - (b.y0 + b.y1) / 2 > ah) break;
-        if (isRowNeighbour(a, b)) neighbours++;
-      }
-      for (let j = i + 1; j < glyphs.length && neighbours < 2; j++) {
-        const b = glyphs[j];
-        if ((b.y0 + b.y1) / 2 - acy > ah) break;
-        if (isRowNeighbour(a, b)) neighbours++;
-      }
-      if (neighbours >= 2) aligned++;
-    }
-  }
-  return clamp01((aligned - 6) / 40);
+type MediumEvidence = Record<
+  "edgeSharpness" | "textGlyphs" | "lineArt" | "rimLight" | "grainNoise" | "depth" | "shortRowShare" | "textSpread",
+  number
+>;
+
+/**
+ * Multinomial logistic weights fitted on 350 hand-labelled pins from 22 public boards and chosen by
+ * holding out one board at a time. Brand sheets and logos were labelled as typography.
+ */
+const MEDIUM_WEIGHTS: Record<ConcreteMedium, MediumEvidence & { bias: number }> = {
+  photo: { edgeSharpness: -28.235, textGlyphs: -0.098, lineArt: -0.814, rimLight: -3.508, grainNoise: 1.095, depth: -0.466, shortRowShare: 0.152, textSpread: 0.585, bias: 23.988 },
+  "3d-render": { edgeSharpness: -6.391, textGlyphs: -0.358, lineArt: -3.399, rimLight: 2.809, grainNoise: 0.421, depth: 1.723, shortRowShare: -1.157, textSpread: -0.365, bias: 7.116 },
+  illustration: { edgeSharpness: 4.72, textGlyphs: -0.211, lineArt: 0.699, rimLight: 0.698, grainNoise: 2.495, depth: -1.271, shortRowShare: 0.165, textSpread: -4.284, bias: -2.772 },
+  ui: { edgeSharpness: 14.644, textGlyphs: 0.172, lineArt: 1.519, rimLight: -2.26, grainNoise: -3.646, depth: 1.649, shortRowShare: 1.746, textSpread: 5.762, bias: -14.953 },
+  typography: { edgeSharpness: 15.262, textGlyphs: 0.495, lineArt: 1.996, rimLight: 2.261, grainNoise: -0.366, depth: -1.635, shortRowShare: -0.906, textSpread: -1.698, bias: -13.379 },
+};
+
+function scoreMedium(evidence: MediumEvidence): Record<ConcreteMedium, number> {
+  const media = Object.keys(MEDIUM_WEIGHTS) as ConcreteMedium[];
+  const signals = Object.keys(evidence) as (keyof MediumEvidence)[];
+  const logits = media.map((m) => signals.reduce((sum, k) => sum + MEDIUM_WEIGHTS[m][k] * evidence[k], MEDIUM_WEIGHTS[m].bias));
+  const top = Math.max(...logits);
+  const total = logits.reduce((sum, v) => sum + Math.exp(v - top), 0);
+  return Object.fromEntries(media.map((m, i) => [m, round3(Math.exp(logits[i] - top) / total)])) as Record<ConcreteMedium, number>;
 }
 
-function isRowNeighbour(a: Component, b: Component): boolean {
-  const ah = a.y1 - a.y0 + 1;
-  const bh = b.y1 - b.y0 + 1;
-  const ratio = Math.max(ah, bh) / Math.min(ah, bh);
-  if (ratio > 1.7) return false;
-  if (Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2) > Math.max(ah, bh) * 0.35) return false;
-  const gap = a.x0 > b.x1 ? a.x0 - b.x1 : b.x0 > a.x1 ? b.x0 - a.x1 : 0;
-  return gap <= Math.max(ah, bh) * 1.2;
+interface TextRow {
+  glyphs: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Tallest glyph in the row. */
+  height: number;
+}
+
+interface TextRowMetrics {
+  glyphs: number;
+  spread: number;
+  shortRowShare: number;
+}
+
+/** Finds rows of small text: glyphs or short words of similar height that follow each other on one line. */
+function measureTextRows(gray: Buffer, w: number, h: number, channels: number): TextRowMetrics {
+  const n = w * h;
+  const L = new Float32Array(n);
+  for (let i = 0; i < n; i++) L[i] = gray[i * channels] / 255;
+  const localMean = boxBlur(L, w, h, 9);
+  const rows: TextRow[] = [];
+  for (const polarity of [1, -1]) {
+    const ink = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (polarity * (L[i] - localMean[i]) > 0.09) ink[i] = 1;
+    const glyphs = labelComponents(ink, w, h).comps.filter((c) => {
+      const cw = c.x1 - c.x0 + 1;
+      const ch = c.y1 - c.y0 + 1;
+      // solid blocks fill their box, hairlines barely cover it
+      return ch >= 4 && ch <= 14 && cw <= ch * 9 && c.area >= ch * 1.2 && c.area <= cw * ch * 0.85 && !c.touchesBorder;
+    });
+    rows.push(...groupTextRows(glyphs));
+  }
+  if (rows.length === 0) return { glyphs: 0, spread: 0, shortRowShare: 0 };
+
+  const cells = new Set<number>();
+  let glyphs = 0;
+  let short = 0;
+  for (const r of rows) {
+    glyphs += r.glyphs;
+    if (r.x1 - r.x0 + 1 < r.height * 9) short++;
+    const col = Math.floor(((r.x0 + r.x1) / 2 / w) * 8);
+    const row = Math.floor(((r.y0 + r.y1) / 2 / h) * 8);
+    cells.add(row * 8 + col);
+  }
+  return { glyphs, spread: cells.size / 64, shortRowShare: short / rows.length };
+}
+
+function groupTextRows(glyphs: Component[]): TextRow[] {
+  const rows: TextRow[] = [];
+  for (const g of [...glyphs].sort((a, b) => a.x0 - b.x0)) {
+    const height = g.y1 - g.y0 + 1;
+    let nearest: TextRow | null = null;
+    let nearestGap = Infinity;
+    for (let k = rows.length - 1; k >= 0; k--) {
+      const r = rows[k];
+      const gap = g.x0 - r.x1;
+      if (gap > r.height * 1.3 || gap < -r.height || gap >= nearestGap) continue;
+      const small = Math.min(height, r.height);
+      if (Math.max(height, r.height) / small > 1.9) continue;
+      if (Math.min(g.y1, r.y1) - Math.max(g.y0, r.y0) + 1 < small * 0.55) continue;
+      nearest = r;
+      nearestGap = gap;
+    }
+    if (nearest) {
+      nearest.glyphs++;
+      nearest.x1 = Math.max(nearest.x1, g.x1);
+      nearest.y0 = Math.min(nearest.y0, g.y0);
+      nearest.y1 = Math.max(nearest.y1, g.y1);
+      nearest.height = Math.max(nearest.height, height);
+    } else {
+      rows.push({ glyphs: 1, x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1, height });
+    }
+  }
+  return rows.filter((r) => {
+    const length = r.x1 - r.x0 + 1;
+    if (r.y1 - r.y0 + 1 > r.height * 1.7) return false;
+    return (r.glyphs >= 3 && length >= r.height * 2) || (r.glyphs >= 2 && length >= r.height * 3.5);
+  });
 }
 
 function measureSymmetry(
